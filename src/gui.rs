@@ -1,0 +1,815 @@
+use crate::render::Renderer;
+use crate::scene::{self, Device, Overlay, Scene, Shot, Track, V3};
+use crate::{export, mcp};
+use eframe::egui::{self, Color32, DragValue, RichText, Ui, pos2, vec2};
+use eframe::wgpu;
+use std::ops::RangeInclusive;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Instant, SystemTime};
+
+// Plató palette (brand/BRAND.md): the set is black, the spike tape marks where the action is.
+const CINEFOIL: Color32 = Color32::from_rgb(0x12, 0x12, 0x11);
+const FLAG: Color32 = Color32::from_rgb(0x1c, 0x1c, 0x1a);
+const DUVETYNE: Color32 = Color32::from_rgb(0x2a, 0x2a, 0x27);
+const DUVETYNE_HOVER: Color32 = Color32::from_rgb(0x35, 0x35, 0x31);
+const GRIP: Color32 = Color32::from_rgb(0x9a, 0x9a, 0x94);
+const PAPER: Color32 = Color32::from_rgb(0xf1, 0xf1, 0xef);
+const SPIKE: Color32 = Color32::from_rgb(0xff, 0x3d, 0x8b);
+const MODELS: [&str; 4] = ["iphone", "android", "ipad", "macbook"];
+const FINISHES: [&str; 9] = ["black", "silver", "white", "orange", "blue", "titanium", "green", "midnight", "pink"];
+const EASES: [&str; 7] = ["smooth", "ease", "linear", "in", "out", "expo", "spring"];
+const ANIMS: [&str; 5] = ["rise", "fade", "pop", "slide", "none"];
+const SIZES: [(&str, &str); 5] = [("story", "Story 9:16"), ("post", "Post 4:5"), ("square", "Square 1:1"), ("landscape", "Landscape 16:9"), ("4k", "Story 4K")];
+
+pub fn run(path: PathBuf) -> eframe::Result {
+    let opts = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default().with_inner_size([1480.0, 960.0]).with_min_inner_size([960.0, 640.0]).with_title("Plató"),
+        ..Default::default()
+    };
+    eframe::run_native("Plató", opts, Box::new(move |cc| Ok(Box::new(App::new(cc, path)))))
+}
+
+type Job = Arc<Mutex<(f32, Option<Result<PathBuf, String>>)>>;
+
+struct App {
+    path: PathBuf,
+    scene: Scene,
+    saved: Scene,
+    mtime: Option<SystemTime>,
+    last_check: Instant,
+    last_edit: Instant,
+    r: Renderer,
+    tex: Option<(egui::TextureId, (u32, u32, u32))>,
+    last: Option<(Scene, f32, u32, u32, u32)>,
+    t: f32,
+    playing: bool,
+    tick: Instant,
+    shot: usize,
+    json: String,
+    json_err: Option<String>,
+    show_json: bool,
+    job: Option<(Job, bool)>,
+    status: String,
+    done: Option<PathBuf>,
+    wordmark: Option<egui::TextureHandle>,
+    /// PLATO_SNAPSHOT=out.png [PLATO_SNAPSHOT_T=seconds]: save a window screenshot and quit (README images)
+    snapshot: Option<(String, u32)>,
+}
+
+fn theme(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    for (name, path, family) in [
+        ("sf", "/System/Library/Fonts/SFNS.ttf".to_string(), egui::FontFamily::Proportional),
+        ("plex", format!("{}/Library/Fonts/IBMPlexMono-Regular.ttf", scene::home().display()), egui::FontFamily::Monospace),
+    ] {
+        if let Ok(data) = std::fs::read(path) {
+            fonts.font_data.insert(name.into(), Arc::new(egui::FontData::from_owned(data)));
+            fonts.families.entry(family).or_default().insert(0, name.into());
+        }
+    }
+    ctx.set_fonts(fonts);
+    let mut v = egui::Visuals::dark();
+    v.panel_fill = FLAG;
+    v.window_fill = FLAG;
+    v.extreme_bg_color = CINEFOIL;
+    v.faint_bg_color = DUVETYNE;
+    v.window_stroke = egui::Stroke::new(1.0, DUVETYNE);
+    v.selection.bg_fill = SPIKE;
+    v.selection.stroke = egui::Stroke::new(1.0, CINEFOIL);
+    v.hyperlink_color = SPIKE;
+    let r = egui::CornerRadius::same(6);
+    v.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, GRIP);
+    v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, DUVETYNE);
+    for (w, fill) in [(&mut v.widgets.inactive, DUVETYNE), (&mut v.widgets.hovered, DUVETYNE_HOVER), (&mut v.widgets.active, DUVETYNE_HOVER), (&mut v.widgets.open, DUVETYNE)] {
+        w.bg_fill = fill;
+        w.weak_bg_fill = fill;
+        w.bg_stroke = egui::Stroke::NONE;
+        w.fg_stroke = egui::Stroke::new(1.0, PAPER);
+        w.corner_radius = r;
+        w.expansion = 0.0;
+    }
+    ctx.set_visuals(v);
+    ctx.global_style_mut(|s| {
+        s.spacing.item_spacing = vec2(8.0, 6.0);
+        s.spacing.button_padding = vec2(10.0, 4.0);
+        s.spacing.interact_size.y = 22.0;
+        s.spacing.slider_width = 150.0;
+        for (style, size) in [(egui::TextStyle::Body, 13.0), (egui::TextStyle::Button, 13.0), (egui::TextStyle::Small, 11.0), (egui::TextStyle::Heading, 15.0), (egui::TextStyle::Monospace, 12.0)] {
+            if let Some(f) = s.text_styles.get_mut(&style) {
+                f.size = size;
+            }
+        }
+    });
+}
+
+fn mtime(p: &PathBuf) -> Option<SystemTime> {
+    std::fs::metadata(p).and_then(|m| m.modified()).ok()
+}
+
+fn blank_template() -> Scene {
+    let mut s: Scene = serde_json::from_str(mcp::TEMPLATES[0].2).unwrap_or_default();
+    for sh in &mut s.shots {
+        for d in &mut sh.devices {
+            d.screen = None;
+        }
+    }
+    s
+}
+
+impl App {
+    fn new(cc: &eframe::CreationContext, path: PathBuf) -> Self {
+        let rs = cc.wgpu_render_state.as_ref().expect("Plató needs the wgpu renderer");
+        rs.device.on_uncaptured_error(Arc::new(|e: wgpu::Error| eprintln!("wgpu: {e}")));
+        let r = Renderer::new(rs.device.clone(), rs.queue.clone());
+        theme(&cc.egui_ctx);
+        let wordmark = image::load_from_memory(include_bytes!("../brand/logo/wordmark-ui.png")).ok().map(|i| {
+            let i = i.to_rgba8();
+            cc.egui_ctx.load_texture("wordmark", egui::ColorImage::from_rgba_unmultiplied([i.width() as usize, i.height() as usize], i.as_raw()), egui::TextureOptions::LINEAR)
+        });
+        let scene = std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(blank_template);
+        let _ = std::fs::write(scene::workdir("").join(".gui.pid"), std::process::id().to_string());
+        let mut app = Self {
+            path,
+            saved: scene.clone(),
+            json: serde_json::to_string_pretty(&scene).unwrap_or_default(),
+            scene,
+            mtime: None,
+            last_check: Instant::now(),
+            last_edit: Instant::now(),
+            r,
+            tex: None,
+            last: None,
+            t: 0.0,
+            playing: true,
+            tick: Instant::now(),
+            shot: 0,
+            json_err: None,
+            show_json: false,
+            job: None,
+            status: String::new(),
+            done: None,
+            wordmark,
+            snapshot: std::env::var("PLATO_SNAPSHOT").ok().map(|p| (p, 0)),
+        };
+        if app.snapshot.is_some() {
+            app.playing = false;
+            app.t = std::env::var("PLATO_SNAPSHOT_T").ok().and_then(|t| t.parse().ok()).unwrap_or(1.5);
+        }
+        if !app.path.exists() {
+            app.save();
+        }
+        app.mtime = mtime(&app.path);
+        app
+    }
+
+    fn save(&mut self) {
+        match std::fs::write(&self.path, serde_json::to_string_pretty(&self.scene).unwrap_or_default()) {
+            Ok(()) => {
+                self.saved = self.scene.clone();
+                self.mtime = mtime(&self.path);
+            }
+            Err(e) => self.status = format!("save failed: {e}"),
+        }
+    }
+
+    fn open(&mut self, path: PathBuf) {
+        match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|s| serde_json::from_str::<Scene>(&s).map_err(|e| e.to_string())) {
+            Ok(s) => {
+                self.path = path;
+                self.set_scene(s);
+                self.saved = self.scene.clone();
+                self.mtime = mtime(&self.path);
+            }
+            Err(e) => self.status = format!("{}: {e}", path.display()),
+        }
+    }
+
+    fn set_scene(&mut self, s: Scene) {
+        self.scene = s;
+        self.json = serde_json::to_string_pretty(&self.scene).unwrap_or_default();
+        self.shot = self.shot.min(self.scene.shots.len().saturating_sub(1));
+        self.r.clear_cache();
+    }
+
+    /// Follow edits made on disk (e.g. by the MCP server) and autosave ours.
+    fn sync_file(&mut self) {
+        if self.scene != self.saved && self.last_edit.elapsed().as_secs_f32() > 0.6 {
+            self.json = serde_json::to_string_pretty(&self.scene).unwrap_or_default();
+            self.save();
+        }
+        if self.last_check.elapsed().as_secs_f32() < 0.4 {
+            return;
+        }
+        self.last_check = Instant::now();
+        let m = mtime(&self.path);
+        if m.is_some() && m != self.mtime {
+            self.mtime = m;
+            if let Some(s) = std::fs::read_to_string(&self.path).ok().and_then(|s| serde_json::from_str::<Scene>(&s).ok()) {
+                if s != self.scene {
+                    self.set_scene(s.clone());
+                    self.saved = s;
+                    self.t = 0.0;
+                    self.status = "Scene updated from disk".into();
+                }
+            }
+        }
+    }
+
+    fn drops(&mut self, ctx: &egui::Context) {
+        let files = ctx.input(|i| i.raw.dropped_files.clone());
+        for f in files {
+            let p = f.path().to_path_buf();
+            if p.as_os_str().is_empty() {
+                continue;
+            }
+            let s = p.display().to_string();
+            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+            if ext == "json" {
+                self.open(p);
+            } else if matches!(ext.as_str(), "mp3" | "m4a" | "wav" | "aac") {
+                self.scene.audio = Some(s);
+            } else if let Some(shot) = self.scene.shots.get_mut(self.shot) {
+                if shot.devices.is_empty() {
+                    shot.devices.push(Device::default());
+                }
+                let i = shot.devices.iter().position(|d| d.screen.is_none()).unwrap_or(0);
+                let d = &mut shot.devices[i];
+                d.screen = Some(s);
+            }
+            self.last_edit = Instant::now();
+        }
+    }
+
+    fn start_export(&mut self, ctx: &egui::Context, png: bool) {
+        let ext = if png { "png" } else { "mp4" };
+        let Some(out) = rfd::FileDialog::new().set_directory(scene::workdir("renders")).set_file_name(format!("plato.{ext}")).save_file() else { return };
+        let job: Job = Arc::new(Mutex::new((0.0, None)));
+        let (j, scene, t, ctx) = (job.clone(), self.scene.clone(), self.t, ctx.clone());
+        std::thread::spawn(move || {
+            let res = (|| -> Result<PathBuf, String> {
+                let mut r = Renderer::headless()?;
+                if png {
+                    export::render_png(&mut r, &scene, t, &out)?;
+                } else {
+                    let jj = j.clone();
+                    let c = ctx.clone();
+                    export::render_video(&mut r, &scene, &out, &mut |p| {
+                        jj.lock().unwrap().0 = p;
+                        c.request_repaint();
+                    })?;
+                }
+                Ok(out)
+            })();
+            j.lock().unwrap().1 = Some(res);
+            ctx.request_repaint();
+        });
+        self.job = Some((job, png));
+    }
+
+    fn toolbar(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            match &self.wordmark {
+                Some(t) => {
+                    ui.add(egui::Image::new((t.id(), vec2(18.0 * 2.34, 18.0))));
+                }
+                None => {
+                    ui.label(RichText::new("Plató").strong().color(PAPER));
+                }
+            }
+            ui.add_space(12.0);
+            if ui.button("Open…").clicked() {
+                if let Some(p) = rfd::FileDialog::new().add_filter("scene", &["json"]).set_directory(scene::workdir("")).pick_file() {
+                    self.open(p);
+                }
+            }
+            if ui.button("Save as…").clicked() {
+                if let Some(p) = rfd::FileDialog::new().set_directory(scene::workdir("")).set_file_name("scene.json").save_file() {
+                    self.path = p;
+                    self.save();
+                }
+            }
+            ui.menu_button("Templates", |ui| {
+                for (name, desc, json) in mcp::TEMPLATES {
+                    if ui.button(name).on_hover_text(desc).clicked() {
+                        if let Ok(mut s) = serde_json::from_str::<Scene>(json) {
+                            let screens: Vec<String> = self.scene.shots.iter().flat_map(|s| s.devices.iter().filter_map(|d| d.screen.clone())).collect();
+                            let mut i = 0;
+                            for sh in &mut s.shots {
+                                for d in &mut sh.devices {
+                                    d.screen = screens.get(i % screens.len().max(1)).cloned();
+                                    i += 1;
+                                }
+                            }
+                            self.set_scene(s);
+                            self.last_edit = Instant::now();
+                            self.t = 0.0;
+                        }
+                        ui.close();
+                    }
+                }
+            });
+            ui.label(RichText::new(self.path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default()).weak());
+            ui.separator();
+            egui::ComboBox::from_id_salt("size").selected_text(SIZES.iter().find(|s| s.0 == self.scene.size).map(|s| s.1).unwrap_or(&self.scene.size)).show_ui(ui, |ui| {
+                for (k, l) in SIZES {
+                    ui.selectable_value(&mut self.scene.size, k.to_string(), l);
+                }
+            });
+            egui::ComboBox::from_id_salt("fps").selected_text(format!("{} fps", self.scene.fps)).width(70.0).show_ui(ui, |ui| {
+                ui.selectable_value(&mut self.scene.fps, 30, "30 fps");
+                ui.selectable_value(&mut self.scene.fps, 60, "60 fps");
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.toggle_value(&mut self.show_json, "JSON").on_hover_text("Edit the scene as JSON");
+                let busy = self.job.is_some();
+                if ui.add_enabled(!busy, egui::Button::new(RichText::new("Render video").color(CINEFOIL)).fill(SPIKE)).on_hover_text("Export the whole scene as mp4").clicked() {
+                    self.start_export(ui.ctx(), false);
+                }
+                if ui.add_enabled(!busy, egui::Button::new("Still")).on_hover_text("Export this frame as png").clicked() {
+                    self.start_export(ui.ctx(), true);
+                }
+                if let Some((job, _)) = &self.job {
+                    let (p, res) = { let g = job.lock().unwrap(); (g.0, g.1.clone()) };
+                    match res {
+                        None => {
+                            ui.add(egui::ProgressBar::new(p).desired_width(160.0).show_percentage());
+                        }
+                        Some(r) => {
+                            match r {
+                                Ok(p) => {
+                                    self.status = format!("Exported {}", p.display());
+                                    self.done = Some(p);
+                                }
+                                Err(e) => self.status = format!("Export failed: {e}"),
+                            }
+                            self.job = None;
+                        }
+                    }
+                }
+            });
+        });
+    }
+
+    fn inspector(&mut self, ui: &mut Ui) {
+        let before = self.scene.clone();
+        let sc = &mut self.scene;
+        egui::CollapsingHeader::new("Backdrop").default_open(true).show(ui, |ui| {
+            if sc.background.colors.len() < 2 {
+                let c = sc.background.colors.first().cloned().unwrap_or("#111111".into());
+                sc.background.colors = vec![c.clone(), c];
+            }
+            let bg = &mut sc.background;
+            ui.horizontal(|ui| {
+                ui.label("Colors");
+                color_hex(ui, &mut bg.colors[0]);
+                color_hex(ui, &mut bg.colors[1]);
+                egui::ComboBox::from_id_salt("bgkind").selected_text(bg.kind.clone()).width(80.0).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut bg.kind, "linear".into(), "linear");
+                    ui.selectable_value(&mut bg.kind, "radial".into(), "radial");
+                });
+            });
+            if bg.kind == "linear" {
+                ui.add(egui::Slider::new(&mut bg.angle, 0.0..=360.0).text("angle"));
+            }
+            ui.horizontal(|ui| {
+                let mut on = bg.glow.is_some();
+                if ui.checkbox(&mut on, "Glow").changed() {
+                    bg.glow = on.then(|| "#b8f5a0".into());
+                }
+                if let Some(g) = &mut bg.glow {
+                    color_hex(ui, g);
+                }
+            });
+            if bg.glow.is_some() {
+                ui.add(egui::Slider::new(&mut bg.glow_strength, 0.0..=1.0).text("strength"));
+                ui.add(egui::Slider::new(&mut bg.glow_size, 0.05..=1.2).text("size"));
+                ui.add(egui::Slider::new(&mut bg.glow_pos[1], 0.0..=1.0).text("height"));
+            }
+            file_row(ui, "Photo", &mut bg.image, &["png", "jpg", "jpeg", "webp"]);
+        });
+        egui::CollapsingHeader::new("Lights and lens").default_open(true).show(ui, |ui| {
+            let fx = &mut sc.effects;
+            ui.add(egui::Slider::new(&mut fx.dof, 0.0..=12.0).text("depth of field"));
+            ui.add(egui::Slider::new(&mut fx.bloom, 0.0..=1.0).text("bloom"));
+            ui.add(egui::Slider::new(&mut fx.vignette, 0.0..=1.0).text("vignette"));
+            ui.add(egui::Slider::new(&mut fx.grain, 0.0..=0.6).text("grain"));
+            ui.horizontal(|ui| {
+                ui.label("Ground");
+                for g in ["floor", "wall", "none"] {
+                    ui.selectable_value(&mut fx.ground, g.into(), g);
+                }
+            });
+            ui.add(egui::Slider::new(&mut fx.shadow, 0.0..=1.0).text("shadow"));
+            ui.add(egui::Slider::new(&mut fx.reflection, 0.0..=1.0).text("reflection"));
+            ui.add(egui::Slider::new(&mut fx.ground_gap, 0.0..=1.5).text("gap"));
+            ui.add(egui::Slider::new(&mut fx.env, 0.2..=2.5).text("studio light"));
+            ui.add(egui::Slider::new(&mut fx.exposure, 0.3..=2.0).text("exposure"));
+            ui.horizontal(|ui| {
+                ui.label("Light");
+                for v in fx.light.iter_mut() {
+                    ui.add(DragValue::new(v).speed(0.02).range(-1.0..=1.0));
+                }
+            });
+            ui.add(egui::Slider::new(&mut sc.fade, 0.0..=1.5).text("fade in/out"));
+            file_row(ui, "Music", &mut sc.audio, &["mp3", "m4a", "wav", "aac"]);
+        });
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Shots").color(PAPER));
+            for i in 0..sc.shots.len() {
+                if ui.selectable_label(self.shot == i, format!(" {} ", i + 1)).clicked() {
+                    self.shot = i;
+                    self.t = sc.shot_start(i) + 0.01;
+                }
+            }
+            if ui.button("+").on_hover_text("Duplicate this shot").clicked() {
+                let s = sc.shots.get(self.shot).cloned().unwrap_or_default();
+                sc.shots.insert(self.shot + 1, s);
+                self.shot += 1;
+            }
+            if sc.shots.len() > 1 && ui.button("×").on_hover_text("Delete this shot").clicked() {
+                sc.shots.remove(self.shot);
+                self.shot = self.shot.min(sc.shots.len() - 1);
+            }
+        });
+        if let Some(shot) = sc.shots.get_mut(self.shot) {
+            shot_ui(ui, shot, self.shot);
+        }
+        if self.scene != before {
+            self.last_edit = Instant::now();
+        }
+    }
+
+    fn timeline(&mut self, ui: &mut Ui) {
+        let dur = self.scene.duration();
+        ui.horizontal(|ui| {
+            if ui.button(if self.playing { "⏸" } else { "▶" }).clicked() {
+                self.playing = !self.playing;
+            }
+            ui.monospace(format!("{:5.2} / {:.2}s", self.t, dur));
+            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::click_and_drag());
+            let p = ui.painter();
+            p.rect_filled(rect, 6.0, CINEFOIL);
+            let mut x = rect.left();
+            for (i, s) in self.scene.shots.iter().enumerate() {
+                let w = s.duration.max(0.1) / dur * rect.width();
+                let r = egui::Rect::from_min_size(pos2(x + 1.0, rect.top()), vec2(w - 2.0, rect.height()));
+                p.rect_filled(r, 5.0, if i == self.shot { DUVETYNE_HOVER } else { DUVETYNE });
+                if i == self.shot {
+                    p.rect_filled(egui::Rect::from_min_size(r.left_top(), vec2(r.width(), 2.0)), 0.0, SPIKE);
+                }
+                p.text(r.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, format!("Shot {}  {:.1} s", i + 1, s.duration), egui::FontId::proportional(12.0), if i == self.shot { PAPER } else { GRIP });
+                x += w;
+            }
+            let px = rect.left() + self.t / dur * rect.width();
+            p.line_segment([pos2(px, rect.top() - 3.0), pos2(px, rect.bottom() + 3.0)], (2.0, SPIKE));
+            if let Some(pos) = resp.interact_pointer_pos().filter(|_| resp.dragged() || resp.clicked()) {
+                self.t = ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0) * dur;
+                self.shot = self.scene.locate(self.t).0;
+                self.playing = false;
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(&self.status).weak());
+            if let Some(p) = self.done.clone() {
+                if ui.small_button("Reveal in Finder").clicked() {
+                    let _ = std::process::Command::new("open").arg("-R").arg(p).status();
+                }
+            }
+        });
+    }
+
+    fn json_ui(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            if ui.button("Apply").clicked() {
+                match serde_json::from_str::<Scene>(&self.json) {
+                    Ok(s) => {
+                        self.set_scene(s);
+                        self.last_edit = Instant::now();
+                        self.json_err = None;
+                    }
+                    Err(e) => self.json_err = Some(e.to_string()),
+                }
+            }
+            if ui.button("Refresh").clicked() {
+                self.json = serde_json::to_string_pretty(&self.scene).unwrap_or_default();
+            }
+        });
+        if let Some(e) = &self.json_err {
+            ui.colored_label(Color32::LIGHT_RED, e);
+        }
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.add(egui::TextEdit::multiline(&mut self.json).code_editor().desired_width(f32::INFINITY));
+        });
+    }
+
+    fn preview(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
+        let avail = ui.available_rect_before_wrap();
+        let (sw, sh) = self.scene.dims();
+        let k = (avail.width() / sw as f32).min(avail.height() / sh as f32) * 0.96;
+        let rect = egui::Rect::from_center_size(avail.center(), vec2(sw as f32 * k, sh as f32 * k));
+        let ppp = ui.ctx().pixels_per_point();
+        let pw = ((rect.width() * ppp) as u32).clamp(16, sw) & !1;
+        let ph = ((rect.height() * ppp) as u32).clamp(16, sh) & !1;
+        let ss = if self.playing { 1 } else { 2 };
+        let key = (self.scene.clone(), self.t, pw, ph, ss);
+        if self.last.as_ref() != Some(&key) {
+            if let Err(e) = self.r.render(&self.scene, self.t, pw, ph, ss) {
+                self.status = e;
+            }
+            if let Some(e) = self.r.errors.pop() {
+                self.status = e;
+                self.r.errors.clear();
+            }
+            self.last = Some(key);
+            if let (Some(rs), Some(view)) = (frame.wgpu_render_state(), self.r.output_view()) {
+                let mut er = rs.renderer.write();
+                match self.tex {
+                    Some((id, dims)) if dims != (pw, ph, ss) => {
+                        er.update_egui_texture_from_wgpu_texture(&rs.device, view, wgpu::FilterMode::Linear, id);
+                        self.tex = Some((id, (pw, ph, ss)));
+                    }
+                    Some(_) => {}
+                    None => self.tex = Some((er.register_native_texture(&rs.device, view, wgpu::FilterMode::Linear), (pw, ph, ss))),
+                }
+            }
+        }
+        let p = ui.painter();
+        p.rect_filled(rect.expand(1.0), 4.0, FLAG);
+        if let Some((id, _)) = self.tex {
+            p.image(id, rect, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
+        if ui.ctx().input(|i| !i.raw.hovered_files.is_empty()) {
+            p.rect_filled(rect, 6.0, Color32::from_black_alpha(160));
+            p.text(rect.center(), egui::Align2::CENTER_CENTER, "Drop a screenshot or a recording", egui::FontId::proportional(22.0), Color32::WHITE);
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        if let Some((path, n)) = &mut self.snapshot {
+            *n += 1;
+            ctx.request_repaint();
+            if *n == 60 {
+                let path = path.clone();
+                ctx.request_screenshot(move |img| {
+                    let px: Vec<u8> = img.pixels().iter().flat_map(|c| c.to_array()).collect();
+                    if let Some(i) = image::RgbaImage::from_raw(img.resolution()[0] as u32, img.resolution()[1] as u32, px) {
+                        let _ = i.save(&path);
+                    }
+                    std::process::exit(0);
+                });
+            }
+        }
+        self.sync_file();
+        self.drops(&ctx);
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::S)) {
+            self.save();
+        }
+        let dt = self.tick.elapsed().as_secs_f32().min(0.1);
+        self.tick = Instant::now();
+        let dur = self.scene.duration();
+        if self.playing {
+            self.t += dt;
+            if self.t >= dur {
+                self.t = 0.0;
+            }
+            self.shot = self.scene.locate(self.t).0;
+            ctx.request_repaint();
+        }
+        self.t = self.t.min(dur);
+        if self.job.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(200));
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        egui::Panel::top("top").show(ui, |ui| self.toolbar(ui));
+        egui::Panel::left("inspector").resizable(true).default_size(360.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| self.inspector(ui));
+        });
+        if self.show_json {
+            egui::Panel::right("json").resizable(true).default_size(420.0).show(ui, |ui| self.json_ui(ui));
+        }
+        egui::Panel::bottom("timeline").show(ui, |ui| self.timeline(ui));
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(CINEFOIL)).show(ui, |ui| self.preview(ui, frame));
+    }
+}
+
+// ---------------------------------------------------------------- widgets
+
+fn shot_ui(ui: &mut Ui, shot: &mut Shot, si: usize) {
+    ui.horizontal(|ui| {
+        ui.label("Duration");
+        ui.add(DragValue::new(&mut shot.duration).speed(0.05).range(0.3..=30.0).suffix(" s"));
+        egui::ComboBox::from_id_salt(("ease", si)).selected_text(shot.ease.clone()).width(80.0).show_ui(ui, |ui| {
+            for e in EASES {
+                ui.selectable_value(&mut shot.ease, e.into(), e);
+            }
+        });
+    });
+    egui::CollapsingHeader::new("Camera").id_salt(("cam", si)).default_open(true).show(ui, |ui| {
+        let c = &mut shot.camera;
+        track(ui, "Yaw", &mut c.yaw, -360.0..=360.0, 0.5);
+        track(ui, "Pitch", &mut c.pitch, -89.0..=89.0, 0.3);
+        track(ui, "Distance", &mut c.distance, 0.5..=30.0, 0.02);
+        track(ui, "FOV", &mut c.fov, 5.0..=120.0, 0.2);
+        track(ui, "Roll", &mut c.roll, -180.0..=180.0, 0.2);
+        v3(ui, "Target", &mut c.target, 0.01);
+    });
+    let mut remove = None;
+    for (i, d) in shot.devices.iter_mut().enumerate() {
+        egui::CollapsingHeader::new(format!("{} {}", d.model, i + 1)).id_salt(("dev", si, i)).default_open(i == 0).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt(("model", si, i)).selected_text(d.model.clone()).width(90.0).show_ui(ui, |ui| {
+                    for m in MODELS {
+                        ui.selectable_value(&mut d.model, m.into(), m);
+                    }
+                });
+                egui::ComboBox::from_id_salt(("finish", si, i)).selected_text(d.color.clone()).width(90.0).show_ui(ui, |ui| {
+                    for f in FINISHES {
+                        ui.selectable_value(&mut d.color, f.into(), f);
+                    }
+                });
+                color_hex(ui, &mut d.color);
+                if ui.small_button("×").clicked() {
+                    remove = Some(i);
+                }
+            });
+            file_row(ui, "Screen", &mut d.screen, &["png", "jpg", "jpeg", "webp", "mp4", "mov", "m4v"]);
+            v3(ui, "Position", &mut d.position, 0.01);
+            v3(ui, "Rotation", &mut d.rotation, 0.5);
+            track(ui, "Scale", &mut d.scale, 0.05..=5.0, 0.01);
+            track(ui, "Scroll", &mut d.scroll, 0.0..=1.0, 0.005);
+            if d.model == "macbook" {
+                track(ui, "Lid", &mut d.lid, 0.0..=180.0, 0.5);
+            }
+            ui.add(egui::Slider::new(&mut d.float, 0.0..=2.0).text("float"));
+            ui.add(egui::Slider::new(&mut d.brightness, 0.2..=1.6).text("brightness"));
+        });
+    }
+    if let Some(i) = remove {
+        shot.devices.remove(i);
+    }
+    let mut remove = None;
+    for (i, o) in shot.overlays.iter_mut().enumerate() {
+        let title = o.text.clone().or(o.image.clone()).unwrap_or_default();
+        egui::CollapsingHeader::new(format!("Title · {}", title.chars().take(24).collect::<String>())).id_salt(("ov", si, i)).show(ui, |ui| {
+            if let Some(t) = &mut o.text {
+                ui.add(egui::TextEdit::multiline(t).desired_rows(2).desired_width(f32::INFINITY));
+            } else {
+                file_row(ui, "Image", &mut o.image, &["png", "jpg", "jpeg", "webp"]);
+            }
+            ui.horizontal(|ui| {
+                ui.label("x");
+                ui.add(DragValue::new(&mut o.x).speed(0.005).range(0.0..=1.0));
+                ui.label("y");
+                ui.add(DragValue::new(&mut o.y).speed(0.005).range(0.0..=1.0));
+                ui.label("width");
+                ui.add(DragValue::new(&mut o.width).speed(0.005).range(0.05..=1.0));
+            });
+            if o.text.is_some() {
+                ui.horizontal(|ui| {
+                    ui.label("size");
+                    ui.add(DragValue::new(&mut o.size).speed(0.5).range(8.0..=400.0));
+                    ui.label("weight");
+                    ui.add(DragValue::new(&mut o.weight).speed(5.0).range(100.0..=1000.0));
+                    color_hex(ui, &mut o.color);
+                });
+            }
+            ui.horizontal(|ui| {
+                egui::ComboBox::from_id_salt(("anim", si, i)).selected_text(o.anim.clone()).width(70.0).show_ui(ui, |ui| {
+                    for a in ANIMS {
+                        ui.selectable_value(&mut o.anim, a.into(), a);
+                    }
+                });
+                ui.label("from");
+                ui.add(DragValue::new(&mut o.start).speed(0.02).range(0.0..=60.0).suffix(" s"));
+                let mut has_end = o.end.is_some();
+                if ui.checkbox(&mut has_end, "until").changed() {
+                    o.end = has_end.then_some(o.start + 2.0);
+                }
+                if let Some(e) = &mut o.end {
+                    ui.add(DragValue::new(e).speed(0.02).range(0.0..=60.0).suffix(" s"));
+                }
+                if ui.small_button("×").clicked() {
+                    remove = Some(i);
+                }
+            });
+        });
+    }
+    if let Some(i) = remove {
+        shot.overlays.remove(i);
+    }
+    ui.horizontal(|ui| {
+        if shot.devices.len() < 4 && ui.button("+ Device").clicked() {
+            let mut d = shot.devices.last().cloned().unwrap_or_default();
+            d.position = V3::Const([shot.devices.len() as f32 * 0.6, 0.0, -0.4]);
+            shot.devices.push(d);
+        }
+        if ui.button("+ Title").clicked() {
+            shot.overlays.push(Overlay { text: Some("New headline".into()), ..Default::default() });
+        }
+        if ui.button("+ Logo").clicked() {
+            if let Some(p) = rfd::FileDialog::new().add_filter("image", &["png", "jpg", "jpeg", "webp"]).pick_file() {
+                shot.overlays.push(Overlay { image: Some(p.display().to_string()), width: 0.25, y: 0.45, anim: "pop".into(), ..Default::default() });
+            }
+        }
+    });
+}
+
+fn track(ui: &mut Ui, label: &str, t: &mut Track, range: RangeInclusive<f32>, speed: f32) {
+    ui.horizontal(|ui| {
+        ui.add_sized([62.0, 18.0], egui::Label::new(label));
+        let mut new = None;
+        match t {
+            Track::Const(v) => {
+                ui.add(DragValue::new(v).speed(speed).range(range));
+                if ui.small_button("◆").on_hover_text("Animate over the shot").clicked() {
+                    new = Some(Track::Range([*v, *v]));
+                }
+            }
+            Track::Range([a, b]) => {
+                ui.add(DragValue::new(a).speed(speed).range(range.clone()));
+                ui.label("→");
+                ui.add(DragValue::new(b).speed(speed).range(range));
+                if ui.small_button("×").on_hover_text("Stop animating").clicked() {
+                    new = Some(Track::Const(*a));
+                }
+            }
+            Track::Keys(k) => {
+                ui.label(RichText::new(format!("{} keyframes", k.len())).color(SPIKE));
+                if ui.small_button("×").clicked() {
+                    new = Some(Track::Const(k.first().map(|x| x[1]).unwrap_or(0.0)));
+                }
+            }
+        }
+        if let Some(n) = new {
+            *t = n;
+        }
+    });
+}
+
+fn v3(ui: &mut Ui, label: &str, v: &mut V3, speed: f32) {
+    ui.horizontal(|ui| {
+        ui.add_sized([62.0, 18.0], egui::Label::new(label));
+        let mut new = None;
+        match v {
+            V3::Const(a) => {
+                for x in a.iter_mut() {
+                    ui.add(DragValue::new(x).speed(speed));
+                }
+                if ui.small_button("◆").on_hover_text("Animate over the shot").clicked() {
+                    new = Some(V3::Range([*a, *a]));
+                }
+            }
+            V3::Range([a, b]) => {
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        for x in a.iter_mut() {
+                            ui.add(DragValue::new(x).speed(speed));
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        for x in b.iter_mut() {
+                            ui.add(DragValue::new(x).speed(speed));
+                        }
+                    });
+                });
+                if ui.small_button("×").clicked() {
+                    new = Some(V3::Const(*a));
+                }
+            }
+        }
+        if let Some(n) = new {
+            *v = n;
+        }
+    });
+}
+
+fn color_hex(ui: &mut Ui, s: &mut String) {
+    let c = scene::color(s);
+    let mut c32 = Color32::from_rgb((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8);
+    if ui.color_edit_button_srgba(&mut c32).changed() {
+        *s = format!("#{:02x}{:02x}{:02x}", c32.r(), c32.g(), c32.b());
+    }
+}
+
+fn file_row(ui: &mut Ui, label: &str, v: &mut Option<String>, exts: &[&str]) {
+    ui.horizontal(|ui| {
+        ui.add_sized([62.0, 18.0], egui::Label::new(label));
+        let name = v.as_deref().map(|p| std::path::Path::new(p).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default());
+        let missing = v.as_deref().is_some_and(|p| !scene::expand(p).exists());
+        let text = name.clone().unwrap_or("—".into());
+        ui.label(if missing { RichText::new(text).color(Color32::LIGHT_RED) } else { RichText::new(text).weak() }).on_hover_text(v.clone().unwrap_or_default());
+        if ui.small_button("Choose…").clicked() {
+            if let Some(p) = rfd::FileDialog::new().add_filter(label, exts).set_directory(scene::workdir("captures")).pick_file() {
+                *v = Some(p.display().to_string());
+            }
+        }
+        if v.is_some() && ui.small_button("×").clicked() {
+            *v = None;
+        }
+    });
+}

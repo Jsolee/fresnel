@@ -1,0 +1,504 @@
+use glam::{EulerRot, Quat, Vec3};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+/// A number that is constant, goes from A to B over the shot, or follows [t, value] keyframes (t in 0..1).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(untagged)]
+pub enum Track {
+    Const(f32),
+    Range([f32; 2]),
+    Keys(Vec<[f32; 2]>),
+}
+
+impl Track {
+    pub fn at(&self, u: f32, ease: &str) -> f32 {
+        match self {
+            Track::Const(v) => *v,
+            Track::Range([a, b]) => a + (b - a) * ease_fn(ease, u),
+            Track::Keys(k) => {
+                let Some(first) = k.first() else { return 0.0 };
+                if u <= first[0] {
+                    return first[1];
+                }
+                for w in k.windows(2) {
+                    if u <= w[1][0] {
+                        let s = (u - w[0][0]) / (w[1][0] - w[0][0]).max(1e-6);
+                        return w[0][1] + (w[1][1] - w[0][1]) * ease_fn(ease, s);
+                    }
+                }
+                k.last().unwrap()[1]
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(untagged)]
+pub enum V3 {
+    Const([f32; 3]),
+    Range([[f32; 3]; 2]),
+}
+
+impl V3 {
+    pub fn at(&self, u: f32, ease: &str) -> Vec3 {
+        match self {
+            V3::Const(v) => Vec3::from(*v),
+            V3::Range([a, b]) => Vec3::from(*a).lerp(Vec3::from(*b), ease_fn(ease, u)),
+        }
+    }
+}
+
+pub fn ease_fn(name: &str, t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    match name {
+        "linear" => t,
+        "in" => t * t * t,
+        "out" => 1.0 - (1.0 - t).powi(3),
+        "smooth" => t * t * t * (t * (t * 6.0 - 15.0) + 10.0),
+        "expo" => {
+            if t < 0.5 {
+                (2f32.powf(20.0 * t - 10.0)) / 2.0
+            } else {
+                (2.0 - 2f32.powf(-20.0 * t + 10.0)) / 2.0
+            }
+        }
+        "spring" => {
+            let (c1, c3) = (1.70158, 2.70158);
+            1.0 + c3 * (t - 1.0).powi(3) + c1 * (t - 1.0).powi(2)
+        }
+        _ => {
+            if t < 0.5 {
+                4.0 * t * t * t
+            } else {
+                1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Scene {
+    /// story | post | square | landscape | 4k | "WxH"
+    pub size: String,
+    pub fps: u32,
+    /// Supersampling factor for export (1 or 2).
+    pub quality: u32,
+    pub background: Background,
+    pub effects: Effects,
+    pub shots: Vec<Shot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio: Option<String>,
+    /// Fade in/out from black at video start/end, seconds.
+    pub fade: f32,
+}
+
+impl Default for Scene {
+    fn default() -> Self {
+        Self {
+            size: "story".into(),
+            fps: 60,
+            quality: 2,
+            background: Background::default(),
+            effects: Effects::default(),
+            shots: vec![Shot::default()],
+            audio: None,
+            fade: 0.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Shot {
+    pub duration: f32,
+    /// linear | ease | in | out | smooth | expo | spring
+    pub ease: String,
+    pub camera: Camera,
+    pub devices: Vec<Device>,
+    pub overlays: Vec<Overlay>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<Background>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effects: Option<Effects>,
+}
+
+impl Default for Shot {
+    fn default() -> Self {
+        Self {
+            duration: 4.0,
+            ease: "ease".into(),
+            camera: Camera::default(),
+            devices: vec![Device::default()],
+            overlays: vec![],
+            background: None,
+            effects: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Camera {
+    pub yaw: Track,
+    pub pitch: Track,
+    pub distance: Track,
+    pub fov: Track,
+    pub roll: Track,
+    pub target: V3,
+}
+
+impl Default for Camera {
+    fn default() -> Self {
+        Self {
+            yaw: Track::Const(0.0),
+            pitch: Track::Const(0.0),
+            distance: Track::Const(4.2),
+            fov: Track::Const(30.0),
+            roll: Track::Const(0.0),
+            target: V3::Const([0.0; 3]),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Device {
+    /// iphone | android | ipad | macbook
+    pub model: String,
+    /// black | silver | orange | blue | white | titanium | green | midnight | #hex
+    pub color: String,
+    /// Path to a screenshot (png/jpg) or a screen recording (mp4/mov).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screen: Option<String>,
+    pub position: V3,
+    /// Euler degrees [pitch, yaw, roll].
+    pub rotation: V3,
+    pub scale: Track,
+    /// 0 = top of the screenshot, 1 = bottom (for screenshots taller than the screen).
+    pub scroll: Track,
+    /// Laptop lid opening in degrees (0 closed, ~110 open).
+    pub lid: Track,
+    /// Idle floating motion amplitude (0 = still, 1 = gentle).
+    pub float: f32,
+    pub brightness: f32,
+}
+
+impl Default for Device {
+    fn default() -> Self {
+        Self {
+            model: "iphone".into(),
+            color: "black".into(),
+            screen: None,
+            position: V3::Const([0.0; 3]),
+            rotation: V3::Const([0.0; 3]),
+            scale: Track::Const(1.0),
+            scroll: Track::Const(0.0),
+            lid: Track::Const(110.0),
+            float: 0.0,
+            brightness: 1.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Overlay {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// Anchor position, 0..1 of frame width / height (y from top).
+    pub x: f32,
+    pub y: f32,
+    /// Font size in px at 1080 px frame width.
+    pub size: f32,
+    /// Max text width (wrap) or image width, as a fraction of frame width.
+    pub width: f32,
+    pub color: String,
+    pub weight: f32,
+    /// left | center | right
+    pub align: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font: Option<String>,
+    /// Letter spacing in em.
+    pub tracking: f32,
+    pub line_height: f32,
+    /// Seconds into the shot.
+    pub start: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end: Option<f32>,
+    /// rise | fade | pop | slide | none
+    pub anim: String,
+}
+
+impl Default for Overlay {
+    fn default() -> Self {
+        Self {
+            text: None,
+            image: None,
+            x: 0.5,
+            y: 0.12,
+            size: 76.0,
+            width: 0.84,
+            color: "#ffffff".into(),
+            weight: 700.0,
+            align: "center".into(),
+            font: None,
+            tracking: -0.02,
+            line_height: 1.08,
+            start: 0.15,
+            end: None,
+            anim: "rise".into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Background {
+    /// One or two colors (#hex).
+    pub colors: Vec<String>,
+    /// linear | radial
+    pub kind: String,
+    /// CSS-like gradient angle in degrees (180 = top to bottom).
+    pub angle: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub glow: Option<String>,
+    pub glow_pos: [f32; 2],
+    pub glow_size: f32,
+    pub glow_strength: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+}
+
+impl Default for Background {
+    fn default() -> Self {
+        Self {
+            colors: vec!["#16161a".into(), "#060607".into()],
+            kind: "linear".into(),
+            angle: 180.0,
+            glow: None,
+            glow_pos: [0.5, 0.42],
+            glow_size: 0.45,
+            glow_strength: 0.25,
+            image: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Effects {
+    /// Depth of field aperture (0 = off, 4 subtle, 10 strong).
+    pub dof: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus: Option<f32>,
+    pub bloom: f32,
+    pub bloom_threshold: f32,
+    pub vignette: f32,
+    pub grain: f32,
+    /// Shadow opacity on the ground plane.
+    pub shadow: f32,
+    /// Mirror reflection on the ground plane (0..1).
+    pub reflection: f32,
+    /// floor | wall | none
+    pub ground: String,
+    /// Gap between devices and the ground plane.
+    pub ground_gap: f32,
+    /// Key light direction.
+    pub light: [f32; 3],
+    /// Studio light intensity.
+    pub env: f32,
+    pub exposure: f32,
+}
+
+impl Default for Effects {
+    fn default() -> Self {
+        Self {
+            dof: 0.0,
+            focus: None,
+            bloom: 0.15,
+            bloom_threshold: 0.8,
+            vignette: 0.25,
+            grain: 0.15,
+            shadow: 0.6,
+            reflection: 0.0,
+            ground: "floor".into(),
+            ground_gap: 0.35,
+            light: [-0.5, 0.8, 0.6],
+            env: 1.0,
+            exposure: 1.0,
+        }
+    }
+}
+
+impl Scene {
+    pub fn dims(&self) -> (u32, u32) {
+        match self.size.as_str() {
+            "post" | "4:5" => (1080, 1350),
+            "square" | "1:1" => (1080, 1080),
+            "landscape" | "16:9" => (1920, 1080),
+            "4k" => (2160, 3840),
+            s => s
+                .split_once('x')
+                .and_then(|(w, h)| Some((w.trim().parse().ok()?, h.trim().parse().ok()?)))
+                .map(|(w, h): (u32, u32)| (w.clamp(16, 8192) & !1, h.clamp(16, 8192) & !1))
+                .unwrap_or((1080, 1920)),
+        }
+    }
+
+    pub fn duration(&self) -> f32 {
+        self.shots.iter().map(|s| s.duration.max(0.1)).sum::<f32>().max(0.1)
+    }
+
+    /// Shot index and local time for a global time.
+    pub fn locate(&self, t: f32) -> (usize, f32) {
+        let mut acc = 0.0;
+        for (i, s) in self.shots.iter().enumerate() {
+            let d = s.duration.max(0.1);
+            if t < acc + d || i + 1 == self.shots.len() {
+                return (i, (t - acc).clamp(0.0, d));
+            }
+            acc += d;
+        }
+        (0, 0.0)
+    }
+
+    pub fn shot_start(&self, idx: usize) -> f32 {
+        self.shots.iter().take(idx).map(|s| s.duration.max(0.1)).sum()
+    }
+}
+
+pub struct CamState {
+    pub pos: Vec3,
+    pub right: Vec3,
+    pub up: Vec3,
+    pub fwd: Vec3,
+    pub tan_y: f32,
+    pub distance: f32,
+}
+
+impl Camera {
+    pub fn eval(&self, u: f32, ease: &str) -> CamState {
+        let (yaw, pitch) = (self.yaw.at(u, ease).to_radians(), self.pitch.at(u, ease).to_radians());
+        let distance = self.distance.at(u, ease).max(0.2);
+        let target = self.target.at(u, ease);
+        let pos = target + distance * Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
+        let fwd = (target - pos).normalize();
+        let roll = self.roll.at(u, ease).to_radians();
+        let r0 = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
+        let u0 = r0.cross(fwd);
+        let (s, c) = roll.sin_cos();
+        CamState {
+            pos,
+            right: r0 * c + u0 * s,
+            up: u0 * c - r0 * s,
+            fwd,
+            tan_y: (self.fov.at(u, ease).clamp(5.0, 120.0).to_radians() * 0.5).tan(),
+            distance,
+        }
+    }
+}
+
+pub struct DevState {
+    pub pos: Vec3,
+    pub rot: Quat,
+    pub scale: f32,
+    pub scroll: f32,
+    pub lid: f32,
+}
+
+impl Device {
+    pub fn eval(&self, u: f32, ease: &str, time: f32, seed: f32) -> DevState {
+        let mut pos = self.position.at(u, ease);
+        let mut r = self.rotation.at(u, ease);
+        if self.float > 0.0 {
+            let ph = time * std::f32::consts::TAU / 5.0 + seed * 1.7;
+            pos.y += self.float * 0.05 * ph.sin();
+            r.x += self.float * 2.0 * (ph * 0.8 + 1.0).sin();
+            r.y += self.float * 3.0 * (ph * 0.6).cos();
+        }
+        DevState {
+            pos,
+            rot: Quat::from_euler(EulerRot::YXZ, r.y.to_radians(), r.x.to_radians(), r.z.to_radians()),
+            scale: self.scale.at(u, ease).max(0.01),
+            scroll: self.scroll.at(u, ease).clamp(0.0, 1.0),
+            lid: self.lid.at(u, ease).clamp(0.0, 180.0),
+        }
+    }
+}
+
+/// sRGB 0..1 from "#rrggbb", "#rgb" or a named finish.
+pub fn color(s: &str) -> [f32; 3] {
+    let hex = match s.trim().to_lowercase().as_str() {
+        "black" | "space black" => "#2b2c30".to_string(),
+        "silver" => "#e3e4e6".into(),
+        "orange" | "cosmic orange" => "#e8762f".into(),
+        "blue" | "deep blue" => "#3b4b6c".into(),
+        "white" => "#f2f2f0".into(),
+        "titanium" | "natural" => "#bdb6aa".into(),
+        "green" | "sage" => "#a9c4a2".into(),
+        "midnight" => "#1f2733".into(),
+        "pink" => "#f2c6cf".into(),
+        other => other.to_string(),
+    };
+    let h = hex.trim_start_matches('#');
+    let h = if h.len() == 3 { h.chars().flat_map(|c| [c, c]).collect() } else { h.to_string() };
+    let v = u32::from_str_radix(h.get(..6).unwrap_or("ffffff"), 16).unwrap_or(0xffffff);
+    [((v >> 16) & 255) as f32 / 255.0, ((v >> 8) & 255) as f32 / 255.0, (v & 255) as f32 / 255.0]
+}
+
+pub fn linear(c: [f32; 3]) -> [f32; 3] {
+    c.map(|x| if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) })
+}
+
+/// Expands `~/`; bare relative names that do not exist resolve against ~/Movies/Plato/captures.
+pub fn expand(p: &str) -> PathBuf {
+    if let Some(rest) = p.strip_prefix("~/") {
+        return home().join(rest);
+    }
+    let pb = PathBuf::from(p);
+    if pb.is_relative() && !pb.exists() {
+        let c = home().join("Movies/Plato/captures").join(p);
+        if c.exists() {
+            return c;
+        }
+    }
+    pb
+}
+
+pub fn home() -> PathBuf {
+    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into()))
+}
+
+/// ~/Movies/Plato, created on demand.
+pub fn workdir(sub: &str) -> PathBuf {
+    let d = home().join("Movies/Plato").join(sub);
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tracks_and_timeline() {
+        let s: Scene = serde_json::from_str(
+            r#"{"size":"post","shots":[{"duration":2,"camera":{"yaw":[-20,20]}},{"duration":3,
+            "camera":{"distance":[[0,5],[0.5,4],[1,4]]}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(s.dims(), (1080, 1350));
+        assert_eq!(s.duration(), 5.0);
+        assert_eq!(s.locate(2.5), (1, 0.5));
+        let cam = &s.shots[0].camera;
+        assert_eq!(cam.yaw.at(0.0, "ease"), -20.0);
+        assert_eq!(cam.yaw.at(1.0, "ease"), 20.0);
+        assert_eq!(s.shots[1].camera.distance.at(0.75, "linear"), 4.0);
+        assert_eq!(color("#fff"), [1.0, 1.0, 1.0]);
+        assert_eq!(Scene { size: "640x480".into(), ..Default::default() }.dims(), (640, 480));
+    }
+}

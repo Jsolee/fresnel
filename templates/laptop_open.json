@@ -1,0 +1,17 @@
+{
+  "size": "landscape",
+  "fps": 60,
+  "quality": 2,
+  "fade": 0.4,
+  "background": { "colors": ["#eef1f5", "#cdd5df"], "kind": "radial" },
+  "effects": { "dof": 3, "shadow": 0.55, "ground_gap": 0, "vignette": 0.2, "grain": 0.08, "bloom": 0.05 },
+  "shots": [
+    {
+      "duration": 5.5,
+      "ease": "smooth",
+      "camera": { "yaw": [-30, -12], "pitch": [24, 13], "distance": [9.6, 8.1], "target": [0, 0.12, 0.25] },
+      "devices": [{ "model": "macbook", "color": "silver", "screen": "CAPTURE_DESKTOP", "lid": [[0, 0], [0.12, 0], [0.7, 110], [1, 110]] }],
+      "overlays": [{ "text": "Your product, on every screen", "y": 0.1, "size": 52, "color": "#111111", "start": 3.0 }]
+    }
+  ]
+}

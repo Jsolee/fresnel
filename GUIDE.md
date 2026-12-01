@@ -1,0 +1,119 @@
+# Plató guide
+
+Plató renders premium 3D device mockups (iPhone 17 Pro, Pixel, iPad Pro, MacBook Pro) of live apps and turns them into Instagram-ready videos. Everything is described by one **scene** JSON.
+
+## Workflow
+
+1. **Capture the real app.**
+   - `capture_url` takes a screenshot in a real headless Chrome. `device: phone` gives a 1206x2622 iPhone screen with an iOS status bar; `desktop` gives 3024x1964 for the MacBook; `tablet` for iPad.
+   - `full_page: true` captures the whole page (it scrolls through once first so reveal animations render), for a `scroll` animation inside the phone. Fixed headers and the status bar scroll away with it, so for scrolling **prefer `record_url`** with `scroll` steps.
+   - `steps` run before the shot: e.g. `[{"click":"Comprar"}, {"wait":800}]` to show a deeper screen.
+   - `record_url` records real use as an mp4 (smooth scrolls, taps with touch ripples, typing). Use it as a device `screen` to show a feature in action. `setup` steps run before recording starts, e.g. jump to a section: `[{"eval":"document.querySelector('#pricing').scrollIntoView()"},{"wait":600}]`. Keep recordings 3–8 s and pace steps with `after`/`wait` so each change is readable (≥ 900 ms).
+   - `capture_simulator` grabs the booted iOS Simulator for native apps.
+2. **Pick a template** with `list_templates` and replace every `screen` placeholder with capture paths (absolute, `~/…`, or a bare file name from `~/Movies/Plato/captures`).
+3. **Preview stills** with `render_image` at 2–3 key times (start, middle, end of the key shot). Look at them critically, adjust, repeat.
+4. **Render** with `render_video` (`draft: true` first for a quick motion check). Videos land in `~/Movies/Plato/renders`, with the scene JSON saved next to them.
+5. `open_in_app` opens the scene in the Mac editor for hand tweaks.
+
+## Scene
+
+```jsonc
+{
+  "size": "story",          // story 1080x1920 (Reels/Stories) | post 1080x1350 | square | landscape 1920x1080 | 4k | "WxH"
+  "fps": 60,                // 30 or 60
+  "quality": 2,             // supersampling: 2 = crisp final, 1 = fast
+  "fade": 0.4,              // fade from/to black at start and end (s)
+  "audio": "~/Music/track.mp3", // optional music, faded out at the end
+  "background": { ... },
+  "effects": { ... },
+  "shots": [ ... ]          // played in order, hard cuts between shots
+}
+```
+
+### background
+| field | default | notes |
+|---|---|---|
+| `colors` | `["#16161a","#060607"]` | one or two hex colors |
+| `kind` | `linear` | `linear` or `radial` (center → edges) |
+| `angle` | 180 | linear gradient angle, CSS-like (180 = top → bottom) |
+| `glow` | none | hex color of a soft light bloom behind the devices |
+| `glow_pos` / `glow_size` / `glow_strength` | `[0.5,0.42]` / 0.45 / 0.25 | position in frame (0..1), radius, intensity (keep 0.1–0.3) |
+| `image` | none | photo backdrop (cover-fit); combine with `dof` to blur it |
+
+### effects
+| field | default | notes |
+|---|---|---|
+| `dof` | 0 | depth of field aperture. 3 subtle, 5 cinematic, 9 strong. Background blurs too |
+| `focus` | camera distance | focus distance |
+| `bloom` / `bloom_threshold` | 0.15 / 0.8 | glow on bright pixels |
+| `vignette` | 0.25 | 0..1 |
+| `grain` | 0.15 | film grain; keep ≤ 0.2 |
+| `ground` | `floor` | invisible shadow-catcher plane: `floor`, `wall` (behind devices, for front shots) or `none` |
+| `ground_gap` | 0.35 | gap under devices. 0 = resting on the floor (laptops) |
+| `shadow` | 0.6 | ground shadow opacity |
+| `reflection` | 0 | glossy mirror floor 0..1 (0.15–0.3 looks premium on dark scenes) |
+| `light` | `[-0.5,0.8,0.6]` | key light direction (top-front-left) |
+| `env` / `exposure` | 1 / 1 | studio light intensity / overall exposure |
+
+### shot
+```jsonc
+{
+  "duration": 4,
+  "ease": "smooth",          // linear | ease | in | out | smooth | expo | spring
+  "camera": { "yaw": 0, "pitch": 0, "distance": 4.2, "fov": 30, "roll": 0, "target": [0,0,0] },
+  "devices": [ ... ],        // up to 4
+  "overlays": [ ... ],
+  "background": { ... },     // optional, replaces the scene background for this shot
+  "effects": { ... }         // optional, replaces the scene effects for this shot
+}
+```
+
+**Animation.** Every number can be a constant `4.2`, a move over the shot `[5.2, 4.3]`, or keyframes `[[0,5.2],[0.4,4.6],[1,4.3]]` (time 0..1 of the shot, eased per segment). Vectors: `[x,y,z]` or `[[x,y,z],[x,y,z]]`.
+
+### camera
+Orbits `target`. Units: an iPhone is 1.5 tall and 0.72 wide; a MacBook is 3.1 wide.
+- `yaw` degrees around the vertical axis. Positive moves the camera to the device's right.
+- `pitch` degrees. Positive looks down from above.
+- `distance`: 4.2–5 frames one phone in 9:16; 5–6 for two phones; 7–9 for a MacBook.
+- `target`: `[0, 0.12, 0]` lowers the device in frame, leaving room for a headline on top.
+- `fov` 20–35 (lower = flatter telephoto look).
+
+### device
+| field | default | notes |
+|---|---|---|
+| `model` | `iphone` | `iphone`, `android`, `ipad`, `macbook` |
+| `color` | `black` | `black`, `silver`, `white`, `orange`, `blue`, `titanium`, `green`, `midnight`, `pink` or hex |
+| `screen` | none | png/jpg screenshot or mp4/mov recording. Taller images can scroll |
+| `position` | `[0,0,0]` | world position |
+| `rotation` | `[0,0,0]` | `[pitch, yaw, roll]` degrees. Yaw 180 shows the back (camera module) |
+| `scale` | 1 | |
+| `scroll` | 0 | 0 = top of a tall screenshot, 1 = bottom. Use keyframes to hold, scroll, hold |
+| `lid` | 110 | MacBook lid angle (0 closed). Animate `[[0,0],[0.15,0],[0.7,110],[1,110]]` for an opening |
+| `float` | 0 | gentle idle hover (0–1). Use 0.5–1 for floating phones |
+| `brightness` | 1 | screen brightness |
+
+### overlay (text or image)
+| field | default | notes |
+|---|---|---|
+| `text` / `image` | — | text (use `\n` for line breaks) or a png path (logo, app icon) |
+| `x`, `y` | 0.5, 0.12 | anchor in frame (0..1, y from top) |
+| `size` | 76 | font px at 1080 px frame width |
+| `width` | 0.84 | wrap width (text) or image width, as a fraction of the frame width |
+| `weight` | 700 | 100–900 (SF Pro variable) |
+| `color` | `#ffffff` | |
+| `align` | `center` | `left`, `center`, `right` (anchor is that edge) |
+| `font` | SF Pro | path to a .ttf/.otf |
+| `tracking`, `line_height` | -0.02, 1.08 | |
+| `start`, `end` | 0.15, shot end | seconds inside the shot. With `end` set it animates out |
+| `anim` | `rise` | `rise`, `fade`, `pop`, `slide`, `none` |
+
+## Art direction for Instagram
+
+- **Format.** Reels and Stories: `story` (9:16). Feed: `post` (4:5). Keep text between y 0.08 and 0.75: Instagram covers the top ~8% and bottom ~20% with UI.
+- **Length.** 6–15 s. Shots of 2–4 s. Open with the strongest visual in the first second (hook). End with a 2–3 s card: logo + URL + call to action (a shot with `"devices": []`).
+- **Motion.** Always move a little: a camera drift of 10–40° of yaw or a 10% push-in per shot, `float` 0.5–1 on phones. `smooth` for elegant, `expo` for punchy, `spring` for playful. Alternate direction between consecutive shots so cuts feel intentional.
+- **Composition.** One hero device per shot, or two at different depths (z ±0.4) for parallax. A 15–30° yaw reads as 3D; 0° reads as flat. Show the back (yaw 180 → 360 spin) once at most.
+- **Color.** Build the palette from the app: background close to the app's dark or light base, `glow` in the brand accent at 0.12–0.25, device finish that contrasts (black device on light scenes, silver/white on dark). Dark scene + `reflection` 0.2 + `dof` 5 = premium launch look. Light warm scene + soft `shadow` 0.45 = editorial look.
+- **Text.** At most 6 words per line, 1–2 lines, weight 700–800, size 64–90 for headlines, 36–44 for support lines. Use the app's language. One message per shot.
+- **Showing the app.** Hero = the most recognizable screen. Feature shots = `record_url` recordings or tall captures with `scroll`. Tap a real button in `steps` to reach the screen that sells the value (checkout, ticket, result).
+- **Check before rendering.** Render stills at the middle of each shot and look for: text overlapping the device, devices cut by the frame, screens that are too small to read, empty frames.

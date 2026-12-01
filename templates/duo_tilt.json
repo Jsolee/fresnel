@@ -1,0 +1,19 @@
+{
+  "size": "post",
+  "fps": 60,
+  "quality": 2,
+  "fade": 0.3,
+  "background": { "colors": ["#ff9a62", "#ff5c83"], "kind": "linear", "angle": 150 },
+  "effects": { "dof": 4, "shadow": 0.5, "ground_gap": 0.4, "vignette": 0.2, "grain": 0.12, "bloom": 0.08 },
+  "shots": [
+    {
+      "duration": 5,
+      "ease": "smooth",
+      "camera": { "yaw": [-10, 10], "pitch": [6, 2], "distance": [5.1, 4.7] },
+      "devices": [
+        { "model": "iphone", "color": "white", "screen": "CAPTURE_A", "position": [[-0.55, -0.05, 0], [-0.5, 0, 0]], "rotation": [[0, 22, -6], [0, 14, -4]], "float": 0.8 },
+        { "model": "iphone", "color": "white", "screen": "CAPTURE_B", "position": [[0.55, 0.1, -0.6], [0.5, 0.05, -0.6]], "rotation": [[0, -18, 5], [0, -10, 3]], "float": 0.8 }
+      ]
+    }
+  ]
+}

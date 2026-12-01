@@ -1,0 +1,23 @@
+[package]
+name = "plato"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+ab_glyph = "0.2.32"
+base64 = "0.23.1"
+bytemuck = "1.25.2"
+eframe = "0.38.0"
+glam = "0.34.3"
+image = "0.25.10"
+libc = "0.2.191"
+pollster = "1.0.3"
+rfd = "0.18.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"

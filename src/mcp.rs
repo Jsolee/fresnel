@@ -1,0 +1,238 @@
+//! MCP server over stdio (JSON-RPC 2.0, one message per line). stdout carries protocol only.
+
+use crate::render::Renderer;
+use crate::scene::{self, Scene};
+use crate::{browser, export, media};
+use base64::Engine;
+use image::RgbaImage;
+use serde_json::{Value, json};
+use std::io::{BufRead, Write};
+use std::path::PathBuf;
+
+pub const GUIDE: &str = include_str!("../GUIDE.md");
+
+pub const TEMPLATES: [(&str, &str, &str); 6] = [
+    ("hero_orbit", "Single phone, dark studio, slow orbit + push-in, mirror floor, headline. 9:16.", include_str!("../templates/hero_orbit.json")),
+    ("scroll_reveal", "Phone facing camera playing a scrolling screen recording (record_url) while captions change. 9:16.", include_str!("../templates/scroll_reveal.json")),
+    ("duo_tilt", "Two phones crossing in depth with different screens. 4:5 feed post.", include_str!("../templates/duo_tilt.json")),
+    ("laptop_open", "MacBook lid opens while the camera pushes in on a web app. 16:9 or 9:16.", include_str!("../templates/laptop_open.json")),
+    ("spin_reveal", "Phone spins from its back to the screen, then a title lands. 9:16.", include_str!("../templates/spin_reveal.json")),
+    ("promo_reel", "4-shot ~12 s Instagram reel: hero, feature recording, duo, end card with logo. 9:16.", include_str!("../templates/promo_reel.json")),
+];
+
+fn tools() -> Value {
+    let scene_prop = json!({ "type": "object", "description": "Scene JSON (see the `guide` tool). Start from `list_templates`." });
+    let steps = json!({ "type": "array", "items": { "type": "object" }, "description": "Interaction steps: {wait:ms} {scroll:px|\"bottom\", duration:ms} {scroll_by:px, duration} {click:\"css selector, visible text or aria-label\", after:ms} {type:\"css\", text:\"…\"} {eval:\"js\"}" });
+    let device = json!({ "type": "string", "enum": ["phone", "tablet", "desktop"], "default": "phone" });
+    json!([
+        { "name": "guide", "description": "Read first. Scene format reference, coordinate system and art direction for premium Instagram mockup videos.", "inputSchema": { "type": "object", "properties": {} } },
+        { "name": "list_templates", "description": "Ready-made aesthetic scenes (JSON) to adapt: replace the `screen` paths with your captures.", "inputSchema": { "type": "object", "properties": {} } },
+        { "name": "capture_url", "description": "Screenshot a live web app in a real headless Chrome (waits for intro animations). Phone = iPhone 17 Pro 1206x2622 with iOS status bar. Optional steps run before the shot (e.g. tap a button). full_page=true captures the whole page for scroll animations.",
+          "inputSchema": { "type": "object", "required": ["url"], "properties": { "url": { "type": "string" }, "device": device, "steps": steps, "wait_ms": { "type": "integer", "default": 4000 }, "full_page": { "type": "boolean", "default": false } } } },
+        { "name": "record_url", "description": "Record a real interaction with a live web app as an mp4 screen recording (scroll, taps with touch indicators, typing). Use the mp4 as a device `screen` to show the app in use.",
+          "inputSchema": { "type": "object", "required": ["url", "steps"], "properties": { "url": { "type": "string" }, "device": device, "setup": { "type": "array", "items": { "type": "object" }, "description": "Steps run before recording starts (e.g. jump to a section)." }, "steps": steps, "wait_ms": { "type": "integer", "default": 4000 } } } },
+        { "name": "capture_simulator", "description": "Screenshot (seconds=0) or screen recording of the booted iOS Simulator, for native apps.",
+          "inputSchema": { "type": "object", "properties": { "seconds": { "type": "number", "default": 0 } } } },
+        { "name": "render_image", "description": "Render one frame of a scene to PNG and return it so you can check the look. Use it to iterate before rendering video.",
+          "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "time": { "type": "number", "description": "Seconds into the scene (default: middle)" }, "output": { "type": "string" } } } },
+        { "name": "render_video", "description": "Render the scene to an Instagram-ready H.264 mp4. Returns the path and a contact sheet of 6 frames. draft=true renders fast (30 fps, no supersampling).",
+          "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "output": { "type": "string" }, "draft": { "type": "boolean", "default": false } } } },
+        { "name": "open_in_app", "description": "Open the scene in the Plató Mac app for manual fine-tuning (live preview, timeline, export). The app follows later edits made through this server.",
+          "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop } } }
+    ])
+}
+
+fn jpeg_b64(img: &RgbaImage, max: u32) -> String {
+    let img = if img.width().max(img.height()) > max {
+        let k = max as f32 / img.width().max(img.height()) as f32;
+        image::imageops::resize(img, (img.width() as f32 * k) as u32, (img.height() as f32 * k) as u32, image::imageops::FilterType::Triangle)
+    } else {
+        img.clone()
+    };
+    let rgb = image::DynamicImage::ImageRgba8(img).to_rgb8();
+    let mut buf = vec![];
+    let _ = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 85).encode_image(&rgb);
+    base64::engine::general_purpose::STANDARD.encode(buf)
+}
+
+fn text(s: impl Into<String>) -> Value {
+    json!({ "type": "text", "text": s.into() })
+}
+
+fn image_content(img: &RgbaImage, max: u32) -> Value {
+    json!({ "type": "image", "data": jpeg_b64(img, max), "mimeType": "image/jpeg" })
+}
+
+fn stamp() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
+}
+
+fn output(args: &Value, ext: &str) -> PathBuf {
+    match args["output"].as_str() {
+        Some(p) => {
+            let p = scene::expand(p);
+            if let Some(d) = p.parent() {
+                let _ = std::fs::create_dir_all(d);
+            }
+            p.with_extension(ext)
+        }
+        None => scene::workdir("renders").join(format!("plato-{}.{ext}", stamp())),
+    }
+}
+
+fn parse_scene(args: &Value) -> Result<Scene, String> {
+    let s: Scene = serde_json::from_value(args["scene"].clone()).map_err(|e| format!("invalid scene: {e}. Call `guide` for the format."))?;
+    if s.shots.is_empty() {
+        return Err("scene needs at least one shot".into());
+    }
+    // the app watches this file, so AI edits land in the open editor
+    let _ = std::fs::write(scene::workdir("").join("current.json"), serde_json::to_string_pretty(&s).unwrap_or_default());
+    Ok(s)
+}
+
+fn warnings(r: &mut Renderer) -> Vec<Value> {
+    r.errors.drain(..).map(|e| text(format!("warning: {e}"))).collect()
+}
+
+struct Server {
+    renderer: Option<Renderer>,
+}
+
+impl Server {
+    fn gpu(&mut self) -> Result<&mut Renderer, String> {
+        if self.renderer.is_none() {
+            self.renderer = Some(Renderer::headless()?);
+        }
+        let r = self.renderer.as_mut().unwrap();
+        r.clear_cache();
+        Ok(r)
+    }
+
+    fn call(&mut self, name: &str, args: &Value, progress: &mut dyn FnMut(f32)) -> Result<Vec<Value>, String> {
+        let steps = args.get("steps").cloned().unwrap_or(json!([]));
+        let device = args["device"].as_str().unwrap_or("phone");
+        let wait = args["wait_ms"].as_u64().unwrap_or(4000).min(30000) as u32;
+        match name {
+            "guide" => Ok(vec![text(GUIDE)]),
+            "list_templates" => Ok(TEMPLATES.iter().map(|(n, d, j)| text(format!("## {n}\n{d}\n```json\n{j}\n```"))).collect()),
+            "capture_url" => {
+                let url = args["url"].as_str().ok_or("url is required")?;
+                let p = browser::capture_url(url, device, &steps, wait, args["full_page"].as_bool().unwrap_or(false))?;
+                let img = image::open(&p).map_err(|e| e.to_string())?.to_rgba8();
+                Ok(vec![text(format!("{} ({}x{})", p.display(), img.width(), img.height())), image_content(&img, 900)])
+            }
+            "record_url" => {
+                let url = args["url"].as_str().ok_or("url is required")?;
+                let p = browser::record_url(url, device, &args.get("setup").cloned().unwrap_or(json!([])), &steps, wait)?;
+                Ok(vec![text(format!("{} — use it as a device `screen`.", p.display()))])
+            }
+            "capture_simulator" => {
+                let p = media::capture_simulator(args["seconds"].as_f64().unwrap_or(0.0) as f32)?;
+                Ok(vec![text(p.display().to_string())])
+            }
+            "render_image" => {
+                let sc = parse_scene(args)?;
+                let t = args["time"].as_f64().map(|t| t as f32).unwrap_or(sc.duration() * 0.5);
+                let out = output(args, "png");
+                let r = self.gpu()?;
+                let img = export::render_png(r, &sc, t, &out)?;
+                let mut c = vec![text(out.display().to_string()), image_content(&img, 1100)];
+                c.extend(warnings(r));
+                Ok(c)
+            }
+            "render_video" => {
+                let mut sc = parse_scene(args)?;
+                if args["draft"].as_bool().unwrap_or(false) {
+                    sc.fps = 30;
+                    sc.quality = 1;
+                }
+                let out = output(args, "mp4");
+                let r = self.gpu()?;
+                let sheet = export::render_video(r, &sc, &out, progress)?;
+                let _ = std::fs::write(out.with_extension("json"), serde_json::to_string_pretty(&sc).unwrap_or_default());
+                let mut c = vec![text(format!("{} ({:.1}s, {}x{} @ {} fps)", out.display(), sc.duration(), sc.dims().0, sc.dims().1, sc.fps)), image_content(&sheet, 1400)];
+                c.extend(warnings(r));
+                Ok(c)
+            }
+            "open_in_app" => {
+                parse_scene(args)?;
+                open_app()?;
+                Ok(vec![text("Opened in Plató. The app reloads whenever you render or open a new scene.")])
+            }
+            _ => Err(format!("unknown tool {name}")),
+        }
+    }
+}
+
+/// Launch the editor on ~/Movies/Plato/current.json unless it is already running.
+pub fn open_app() -> Result<(), String> {
+    let pidf = scene::workdir("").join(".gui.pid");
+    if let Some(pid) = std::fs::read_to_string(&pidf).ok().and_then(|s| s.trim().parse::<i32>().ok()) {
+        if unsafe { libc::kill(pid, 0) } == 0 {
+            return Ok(());
+        }
+    }
+    let file = scene::workdir("").join("current.json");
+    for app in ["/Applications/Plató.app", &format!("{}/Applications/Plató.app", scene::home().display())] {
+        if std::path::Path::new(app).exists() {
+            std::process::Command::new("open").arg("-a").arg(app).arg("--args").arg(&file).status().map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    use std::os::unix::process::CommandExt;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg(&file).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+fn send(out: &mut impl Write, v: &Value) {
+    let _ = writeln!(out, "{v}");
+    let _ = out.flush();
+}
+
+pub fn serve() {
+    let stdin = std::io::stdin();
+    let mut out = std::io::stdout();
+    let mut srv = Server { renderer: None };
+    for line in stdin.lock().lines() {
+        let Ok(line) = line else { break };
+        let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
+        let Some(id) = msg.get("id").cloned() else { continue };
+        let params = &msg["params"];
+        let reply = match msg["method"].as_str().unwrap_or("") {
+            "initialize" => json!({
+                "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2025-06-18"),
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": "plato", "version": env!("CARGO_PKG_VERSION") },
+                "instructions": "Plató renders premium 3D device mockups and promo videos of live apps. Call `guide` first, capture the app with `capture_url`/`record_url`, adapt a template from `list_templates`, preview with `render_image`, then `render_video`."
+            }),
+            "ping" => json!({}),
+            "tools/list" => json!({ "tools": tools() }),
+            "tools/call" => {
+                let token = params["_meta"]["progressToken"].clone();
+                let mut stdout = std::io::stdout();
+                let mut progress = |p: f32| {
+                    if !token.is_null() {
+                        send(&mut stdout, &json!({ "jsonrpc": "2.0", "method": "notifications/progress", "params": { "progressToken": token, "progress": p, "total": 1.0 } }));
+                    }
+                };
+                match srv.call(params["name"].as_str().unwrap_or(""), &params["arguments"], &mut progress) {
+                    Ok(content) => json!({ "content": content }),
+                    Err(e) => json!({ "content": [text(e)], "isError": true }),
+                }
+            }
+            m => {
+                send(&mut out, &json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": format!("method not found: {m}") } }));
+                continue;
+            }
+        };
+        send(&mut out, &json!({ "jsonrpc": "2.0", "id": id, "result": reply }));
+    }
+}

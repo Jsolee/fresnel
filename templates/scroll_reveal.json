@@ -1,0 +1,21 @@
+{
+  "size": "story",
+  "fps": 60,
+  "quality": 2,
+  "fade": 0.3,
+  "background": { "colors": ["#f5f2eb", "#e2dccf"], "kind": "radial" },
+  "effects": { "shadow": 0.45, "ground_gap": 0.35, "vignette": 0.12, "grain": 0.08, "bloom": 0.04 },
+  "shots": [
+    {
+      "duration": 7,
+      "ease": "smooth",
+      "camera": { "yaw": [-8, 8], "pitch": [4, 2], "distance": [4.75, 4.45], "target": [0, 0.14, 0] },
+      "devices": [{ "model": "iphone", "color": "silver", "screen": "RECORDING_SCROLL_MP4", "float": 0.6 }],
+      "overlays": [
+        { "text": "First benefit", "y": 0.1, "size": 66, "color": "#111111", "start": 0.2, "end": 2.6 },
+        { "text": "Second benefit", "y": 0.1, "size": 66, "color": "#111111", "start": 2.8, "end": 5.0 },
+        { "text": "Third benefit", "y": 0.1, "size": 66, "color": "#111111", "start": 5.2 }
+      ]
+    }
+  ]
+}

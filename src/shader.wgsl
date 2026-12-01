@@ -1,0 +1,561 @@
+// Plató renderer: SDF raymarched devices + post (DoF, bloom, composite).
+
+struct Dev {
+  inv_rot: mat4x4<f32>,   // world -> local rotation
+  pos: vec4<f32>,         // xyz, w: scale
+  half: vec4<f32>,        // body half extents, w: corner radius
+  scr: vec4<f32>,         // screen half xy, z: corner radius, w: center y
+  uvp: vec4<f32>,         // uv scale x, uv scale y, uv offset y, brightness
+  color: vec4<f32>,       // linear rgb, w: model id
+  misc: vec4<f32>,        // edge radius, lid angle (rad), texture slot, bound radius
+};
+
+struct G {
+  cam_pos: vec4<f32>,     // w: time
+  cam_right: vec4<f32>,   // w: tan half fov x
+  cam_up: vec4<f32>,      // w: tan half fov y
+  cam_fwd: vec4<f32>,     // w: device count
+  res: vec4<f32>,         // render w, h, output w, h
+  bg_a: vec4<f32>,        // w: gradient angle (rad)
+  bg_b: vec4<f32>,        // w: kind 0 linear 1 radial 2 image
+  glow: vec4<f32>,        // w: strength
+  glow_p: vec4<f32>,      // x, y, size
+  light: vec4<f32>,       // key dir
+  plane: vec4<f32>,       // ground plane n.xyz, offset
+  ground: vec4<f32>,      // shadow, reflection, enabled, env intensity
+  dof: vec4<f32>,         // focus, aperture, max coc px, enabled
+  post: vec4<f32>,        // bloom, threshold, vignette, grain
+  post2: vec4<f32>,       // exposure, fade, frame, ss
+  devs: array<Dev, 4>,
+};
+
+@group(0) @binding(0) var<uniform> g: G;
+@group(0) @binding(1) var samp: sampler;
+@group(0) @binding(2) var tex0: texture_2d<f32>;
+@group(0) @binding(3) var tex1: texture_2d<f32>;
+@group(0) @binding(4) var tex2: texture_2d<f32>;
+@group(0) @binding(5) var tex3: texture_2d<f32>;
+@group(0) @binding(6) var texbg: texture_2d<f32>;
+
+struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
+
+@vertex
+fn vs_full(@builtin(vertex_index) vi: u32) -> VOut {
+  let x = f32((vi << 1u) & 2u);
+  let y = f32(vi & 2u);
+  var o: VOut;
+  o.pos = vec4<f32>(x * 2.0 - 1.0, 1.0 - y * 2.0, 0.0, 1.0);
+  o.uv = vec2<f32>(x, y);
+  return o;
+}
+
+// ---------------------------------------------------------------- SDF
+
+fn sd_rrect(p: vec2<f32>, b: vec2<f32>, r: f32) -> f32 {
+  let q = abs(p) - b + vec2<f32>(r);
+  return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+// Rounded rect (half b, corner r) in xy, extruded to half thickness h, edges rounded by e.
+fn sd_slab(p: vec3<f32>, b: vec2<f32>, r: f32, h: f32, e: f32) -> f32 {
+  let d2 = sd_rrect(p.xy, b - vec2<f32>(e), max(r - e, 0.001));
+  let w = vec2<f32>(d2, abs(p.z) - (h - e));
+  return min(max(w.x, w.y), 0.0) + length(max(w, vec2<f32>(0.0))) - e;
+}
+
+fn sd_rbox(p: vec3<f32>, b: vec3<f32>, r: f32) -> f32 {
+  let q = abs(p) - b + vec3<f32>(r);
+  return length(max(q, vec3<f32>(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+}
+
+fn sd_cyl(p: vec3<f32>, r: f32, h: f32) -> f32 {
+  let d = vec2<f32>(length(p.xy) - r, abs(p.z) - h);
+  return min(max(d.x, d.y), 0.0) + length(max(d, vec2<f32>(0.0)));
+}
+
+fn model_of(d: Dev) -> i32 { return i32(d.color.w + 0.5); }
+
+fn sd_buttons(p: vec3<f32>, hb: vec3<f32>, model: i32) -> f32 {
+  var d = 1e9;
+  if (model == 0) {
+    d = min(d, sd_rbox(p - vec3<f32>(-hb.x, 0.45, 0.0), vec3<f32>(0.006, 0.032, 0.0125), 0.005));
+    d = min(d, sd_rbox(p - vec3<f32>(-hb.x, 0.30, 0.0), vec3<f32>(0.006, 0.055, 0.0125), 0.005));
+    d = min(d, sd_rbox(p - vec3<f32>(-hb.x, 0.155, 0.0), vec3<f32>(0.006, 0.055, 0.0125), 0.005));
+    d = min(d, sd_rbox(p - vec3<f32>(hb.x, 0.30, 0.0), vec3<f32>(0.006, 0.085, 0.0125), 0.005));
+    d = min(d, sd_rbox(p - vec3<f32>(hb.x, -0.17, 0.0), vec3<f32>(0.0035, 0.06, 0.011), 0.003));
+  } else if (model == 1) {
+    d = min(d, sd_rbox(p - vec3<f32>(hb.x, 0.38, 0.0), vec3<f32>(0.006, 0.045, 0.0125), 0.005));
+    d = min(d, sd_rbox(p - vec3<f32>(hb.x, 0.16, 0.0), vec3<f32>(0.006, 0.09, 0.0125), 0.005));
+  } else if (model == 2) {
+    d = min(d, sd_rbox(p - vec3<f32>(0.62, hb.y, 0.0), vec3<f32>(0.06, 0.005, 0.008), 0.004));
+  }
+  return d;
+}
+
+fn sd_module(p: vec3<f32>, hb: vec3<f32>, model: i32) -> f32 {
+  let z = -hb.z;
+  if (model == 0) {
+    var d = sd_slab(p - vec3<f32>(0.0, 0.545, z), vec2<f32>(0.335, 0.17), 0.1, 0.013, 0.008);
+    let lz = z - 0.013;
+    d = min(d, sd_cyl(p - vec3<f32>(-0.2, 0.635, lz), 0.066, 0.009) - 0.003);
+    d = min(d, sd_cyl(p - vec3<f32>(-0.2, 0.455, lz), 0.066, 0.009) - 0.003);
+    d = min(d, sd_cyl(p - vec3<f32>(-0.055, 0.545, lz), 0.066, 0.009) - 0.003);
+    return d;
+  } else if (model == 1) {
+    return sd_slab(p - vec3<f32>(0.0, 0.52, z), vec2<f32>(0.345, 0.085), 0.084, 0.017, 0.014);
+  } else if (model == 2) {
+    var d = sd_slab(p - vec3<f32>(-0.74, 1.10, z), vec2<f32>(0.075, 0.075), 0.045, 0.008, 0.005);
+    d = min(d, sd_cyl(p - vec3<f32>(-0.74, 1.10, z - 0.008), 0.045, 0.004) - 0.002);
+    return d;
+  }
+  return 1e9;
+}
+
+// Laptop: local origin at the visual center; hinge sits at q = 0, base extends to +z.
+fn laptop_q(p: vec3<f32>) -> vec3<f32> { return p + vec3<f32>(0.0, 0.95, 0.7); }
+
+fn lid_frame(q: vec3<f32>, ang: f32) -> vec3<f32> {
+  let a = ang - 1.5707963;
+  let c = cos(a);
+  let s = sin(a);
+  return vec3<f32>(q.x, q.y * c - q.z * s, q.y * s + q.z * c);
+}
+
+fn sd_base(q: vec3<f32>) -> f32 {
+  return sd_slab(vec3<f32>(q.x, q.z - 1.106, q.y + 0.05), vec2<f32>(1.563, 1.106), 0.09, 0.05, 0.022);
+}
+
+fn sd_lid(l: vec3<f32>) -> f32 {
+  return sd_slab(vec3<f32>(l.x, l.y - 1.106, l.z + 0.025), vec2<f32>(1.563, 1.106), 0.09, 0.025, 0.012);
+}
+
+fn sd_device(p: vec3<f32>, d: Dev) -> f32 {
+  let model = model_of(d);
+  if (model == 3) {
+    let q = laptop_q(p);
+    return min(sd_base(q), sd_lid(lid_frame(q, d.misc.y)));
+  }
+  let hb = d.half.xyz;
+  var s = sd_slab(p, hb.xy, d.half.w, hb.z, d.misc.x);
+  if (abs(p.x) > hb.x - 0.03 || abs(p.y) > hb.y - 0.03) { s = min(s, sd_buttons(p, hb, model)); }
+  if (p.z < -hb.z + 0.02) { s = min(s, sd_module(p, hb, model)); }
+  return s;
+}
+
+fn map(p: vec3<f32>) -> vec2<f32> { return map_m(p, 0.05); }
+
+// margin: distance below which the exact SDF replaces the bounding-sphere estimate
+fn map_m(p: vec3<f32>, margin: f32) -> vec2<f32> {
+  var best = 1e9;
+  var id = -1.0;
+  let n = i32(g.cam_fwd.w);
+  for (var i = 0; i < n; i++) {
+    let d = g.devs[i];
+    let c = p - d.pos.xyz;
+    let s = d.pos.w;
+    var di = length(c) - d.misc.w * s;
+    if (di < margin) {
+      let lp = (d.inv_rot * vec4<f32>(c, 0.0)).xyz / s;
+      di = sd_device(lp, d) * s;
+    }
+    if (di < best) { best = di; id = f32(i); }
+  }
+  return vec2<f32>(best, id);
+}
+
+fn calc_normal(p: vec3<f32>) -> vec3<f32> {
+  let e = vec2<f32>(1.0, -1.0) * 0.0003;
+  return normalize(e.xyy * map(p + e.xyy).x + e.yyx * map(p + e.yyx).x +
+                   e.yxy * map(p + e.yxy).x + e.xxx * map(p + e.xxx).x);
+}
+
+fn march(ro: vec3<f32>, rd: vec3<f32>, tmax: f32) -> vec2<f32> {
+  var t = 0.02;
+  for (var i = 0; i < 240; i++) {
+    let h = map(ro + rd * t);
+    if (h.x < 0.00012 * t) { return vec2<f32>(t, h.y); }
+    t += h.x;
+    if (t > tmax) { break; }
+  }
+  return vec2<f32>(-1.0, -1.0);
+}
+
+fn soft_shadow(ro: vec3<f32>, rd: vec3<f32>, k: f32, j: f32) -> f32 {
+  var res = 1.0;
+  var t = 0.005 + j * 0.04;
+  var ph = 1e10;
+  for (var i = 0; i < 96; i++) {
+    let h = map_m(ro + rd * t, 1.2).x;
+    // beyond the margin h is only a bounding-sphere estimate: skip it to avoid sphere-shaped penumbras
+    if (h < 1.2) {
+      let y = h * h / (2.0 * ph);
+      let dd = sqrt(max(h * h - y * y, 0.0));
+      res = min(res, k * dd / max(t - y, 1e-4));
+    }
+    ph = h;
+    t += clamp(h, 0.01, 0.18) * (0.85 + 0.3 * j);
+    if (res < 0.001 || t > 15.0 || h > 2.5) { break; }
+  }
+  res = clamp(res, 0.0, 1.0);
+  return res * res * (3.0 - 2.0 * res);
+}
+
+fn calc_ao(p: vec3<f32>, n: vec3<f32>, r: f32, k: f32) -> f32 {
+  var occ = 0.0;
+  var sca = 1.0;
+  for (var i = 0; i < 5; i++) {
+    let h = 0.004 + r * f32(i);
+    occ += (h - map_m(p + n * h, 1.0).x) * sca;
+    sca *= 0.8;
+  }
+  return clamp(1.0 - k * occ, 0.0, 1.0);
+}
+
+// ---------------------------------------------------------------- lighting
+
+fn softbox(d: vec3<f32>, l: vec3<f32>, size: vec2<f32>, rough: f32) -> f32 {
+  let c = dot(d, l);
+  if (c <= 0.05) { return 0.0; }
+  let upv = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0, 0.0, 1.0), abs(l.y) > 0.9);
+  let rt = normalize(cross(upv, l));
+  let up = cross(l, rt);
+  let q = vec2<f32>(dot(d, rt), dot(d, up)) / c;
+  let blur = 0.02 + rough * rough * 2.0;
+  let k = abs(q) - size;
+  let f = (1.0 - smoothstep(-blur, blur, k.x)) * (1.0 - smoothstep(-blur, blur, k.y));
+  return f / (1.0 + rough * 3.0);
+}
+
+const RIGHT_L = vec3<f32>(0.9578, 0.2520, -0.2016);
+const LEFT_L = vec3<f32>(-0.9339, 0.2949, -0.2015);
+const TOP_L = vec3<f32>(0.0, 0.9578, -0.2873);
+const SWEEP_L = vec3<f32>(0.5571, 0.3714, 0.7428);
+
+fn sky_tint() -> vec3<f32> { return mix(g.bg_b.rgb, g.bg_a.rgb, 0.5) * 0.55 + g.glow.rgb * g.glow.w * 0.15; }
+
+fn env(d: vec3<f32>, rough: f32) -> vec3<f32> {
+  let k = g.ground.w;
+  var c = mix(vec3<f32>(0.004), sky_tint() + vec3<f32>(0.025), smoothstep(-0.4, 0.9, d.y)) * k;
+  c += k * 5.0 * softbox(d, normalize(g.light.xyz), vec2<f32>(0.55, 0.38), rough);
+  c += k * 3.0 * softbox(d, RIGHT_L, vec2<f32>(0.09, 1.2), rough);
+  c += k * 1.8 * softbox(d, LEFT_L, vec2<f32>(0.06, 1.2), rough);
+  c += k * 1.4 * softbox(d, TOP_L, vec2<f32>(1.0, 0.09), rough);
+  c += k * 1.0 * softbox(d, SWEEP_L, vec2<f32>(0.45, 0.3), rough);
+  return c;
+}
+
+fn irradiance(n: vec3<f32>, sh: f32) -> vec3<f32> {
+  let k = g.ground.w;
+  var c = mix(vec3<f32>(0.02), sky_tint() + vec3<f32>(0.06), n.y * 0.5 + 0.5) * k;
+  c += k * 1.7 * max(dot(n, normalize(g.light.xyz)), 0.0) * sh;
+  c += k * 0.5 * max(dot(n, RIGHT_L), 0.0);
+  c += k * 0.3 * max(dot(n, LEFT_L), 0.0);
+  return c;
+}
+
+// ---------------------------------------------------------------- materials
+
+struct Mat { albedo: vec3<f32>, metal: f32, rough: f32, emit: vec3<f32> };
+
+fn screen_sample(slot: i32, uv: vec2<f32>, lod: f32) -> vec3<f32> {
+  switch slot {
+    case 0: { return textureSampleLevel(tex0, samp, uv, lod).rgb; }
+    case 1: { return textureSampleLevel(tex1, samp, uv, lod).rgb; }
+    case 2: { return textureSampleLevel(tex2, samp, uv, lod).rgb; }
+    case 3: { return textureSampleLevel(tex3, samp, uv, lod).rgb; }
+    default: { return vec3<f32>(0.0); }
+  }
+}
+
+fn screen_tex_h(slot: i32) -> f32 {
+  switch slot {
+    case 0: { return f32(textureDimensions(tex0, 0).y); }
+    case 1: { return f32(textureDimensions(tex1, 0).y); }
+    case 2: { return f32(textureDimensions(tex2, 0).y); }
+    case 3: { return f32(textureDimensions(tex3, 0).y); }
+    default: { return 1.0; }
+  }
+}
+
+// sp: point relative to the screen center (local units). Returns linear emitted color.
+fn screen_color(sp: vec2<f32>, d: Dev, t: f32, nov: f32) -> vec3<f32> {
+  let su = sp.x / d.scr.x * 0.5 + 0.5;
+  let sv = 0.5 - sp.y / d.scr.y * 0.5;
+  let uv = vec2<f32>(0.5 + (su - 0.5) * d.uvp.x, d.uvp.z + sv * d.uvp.y);
+  let slot = i32(round(d.misc.z));
+  if (slot < 0) {
+    return mix(vec3<f32>(0.02, 0.02, 0.035), vec3<f32>(0.09, 0.07, 0.16), sv) * d.uvp.w;
+  }
+  let pix_world = 2.0 * t * g.cam_up.w / g.res.y;
+  let texel_world = 2.0 * d.scr.y * d.pos.w / (screen_tex_h(slot) * d.uvp.y);
+  let lod = max(log2(pix_world / texel_world) + 0.5 * log2(1.0 / max(nov, 0.2)) - 0.25, 0.0);
+  return screen_sample(slot, uv, lod) * d.uvp.w;
+}
+
+fn coverage(dist: f32, pw: f32) -> f32 { return clamp(0.5 - dist / pw, 0.0, 1.0); }
+
+fn mat_phone(lp: vec3<f32>, ln: vec3<f32>, d: Dev, t: f32, nov: f32) -> Mat {
+  let model = model_of(d);
+  let hb = d.half.xyz;
+  let col = d.color.rgb;
+  let pw = 2.0 * t * g.cam_up.w / g.res.y / d.pos.w;
+  var m: Mat;
+  m.emit = vec3<f32>(0.0);
+  m.albedo = col;
+  m.metal = 1.0;
+  m.rough = 0.22;
+  if (lp.z < -hb.z + 0.004 && ln.z < -0.3) {
+    m.albedo = col * 0.85;
+    m.metal = 0.0;
+    m.rough = 0.4;
+    var lenses = array<vec3<f32>, 3>(vec3<f32>(9.0), vec3<f32>(9.0), vec3<f32>(9.0));
+    if (model == 0) {
+      if (sd_rrect(lp.xy - vec2<f32>(0.0, 0.545), vec2<f32>(0.335, 0.17), 0.1) < 0.0) {
+        m.albedo = col; m.metal = 1.0; m.rough = 0.26;
+      }
+      lenses = array<vec3<f32>, 3>(vec3<f32>(-0.2, 0.635, 0.069), vec3<f32>(-0.2, 0.455, 0.069), vec3<f32>(-0.055, 0.545, 0.069));
+      if (length(lp.xy - vec2<f32>(0.1, 0.63)) < 0.022) { m.albedo = vec3<f32>(0.9, 0.85, 0.7); m.metal = 0.0; m.rough = 0.3; }
+    } else if (model == 1) {
+      if (abs(lp.y - 0.52) < 0.085) { m.albedo = col * 0.6; m.metal = 1.0; m.rough = 0.2; }
+      lenses = array<vec3<f32>, 3>(vec3<f32>(-0.2, 0.52, 0.045), vec3<f32>(-0.07, 0.52, 0.045), vec3<f32>(0.06, 0.52, 0.03));
+    } else if (model == 2) {
+      lenses[0] = vec3<f32>(-0.74, 1.10, 0.047);
+    }
+    for (var i = 0; i < 3; i++) {
+      let dl = length(lp.xy - lenses[i].xy);
+      let r = lenses[i].z;
+      if (dl < r) {
+        if (dl > r * 0.8) { m.albedo = col * 0.9 + vec3<f32>(0.05); m.metal = 1.0; m.rough = 0.12; }
+        else { m.albedo = vec3<f32>(0.004, 0.004, 0.01); m.metal = 0.0; m.rough = 0.04;
+               if (dl < r * 0.35) { m.albedo = vec3<f32>(0.02, 0.02, 0.06); } }
+      }
+    }
+  } else if (lp.z > hb.z - 0.004 && ln.z > 0.3) {
+    m.albedo = vec3<f32>(0.004);
+    m.metal = 0.0;
+    m.rough = 0.03;
+    let sp = lp.xy - vec2<f32>(0.0, d.scr.w);
+    let ds = sd_rrect(sp, d.scr.xy, d.scr.z);
+    if (ds < pw) {
+      var cut = 1.0;
+      if (model == 0) { cut = sd_rrect(sp - vec2<f32>(0.0, d.scr.y - 0.05), vec2<f32>(0.066, 0.0195), 0.0195); }
+      else if (model == 1) { cut = length(sp - vec2<f32>(0.0, d.scr.y - 0.045)) - 0.017; }
+      m.emit = screen_color(sp, d, t, nov) * coverage(ds, pw) * (1.0 - coverage(cut, pw));
+    }
+  }
+  return m;
+}
+
+fn mat_laptop(lp: vec3<f32>, ln: vec3<f32>, d: Dev, t: f32, nov: f32) -> Mat {
+  let q = laptop_q(lp);
+  let ang = d.misc.y;
+  let l = lid_frame(q, ang);
+  let lnl = lid_frame(ln, ang);
+  let col = d.color.rgb;
+  let pw = 2.0 * t * g.cam_up.w / g.res.y / d.pos.w;
+  var m: Mat;
+  m.emit = vec3<f32>(0.0);
+  m.albedo = col;
+  m.metal = 1.0;
+  m.rough = 0.3;
+  if (sd_lid(l) < sd_base(q)) {
+    if (l.z > -0.006 && lnl.z > 0.3) {
+      m.albedo = vec3<f32>(0.004);
+      m.metal = 0.0;
+      m.rough = 0.05;
+      let sp = vec2<f32>(l.x, l.y - d.scr.w);
+      let ds = sd_rrect(sp, d.scr.xy, d.scr.z);
+      if (ds < pw) {
+        let cut = sd_rrect(sp - vec2<f32>(0.0, d.scr.y), vec2<f32>(0.105, 0.06), 0.025);
+        m.emit = screen_color(sp, d, t, nov) * coverage(ds, pw) * (1.0 - coverage(cut, pw));
+      }
+    }
+  } else if (q.y > -0.006 && ln.y > 0.3) {
+    let kb = vec2<f32>(q.x, q.z - 0.62);
+    if (abs(kb.x) < 1.33 && abs(kb.y) < 0.48) {
+      let cell = vec2<f32>(2.66 / 15.0, 0.96 / 6.0);
+      let f = (fract((kb + vec2<f32>(1.33, 0.48)) / cell) - 0.5) * cell;
+      if (sd_rrect(f, cell * 0.5 - vec2<f32>(0.016), 0.022) < 0.0) {
+        m.albedo = vec3<f32>(0.012); m.metal = 0.0; m.rough = 0.55;
+      } else {
+        m.albedo = col * 0.55;
+      }
+    }
+    let tp = sd_rrect(vec2<f32>(q.x, q.z - 1.66), vec2<f32>(0.62, 0.39), 0.05);
+    if (tp < 0.0) { m.rough = 0.18; m.albedo = col * 0.95; }
+    else if (tp < 0.006) { m.albedo = col * 0.7; }
+  }
+  return m;
+}
+
+fn shade(p: vec3<f32>, rd: vec3<f32>, di: i32, t: f32, full: bool, j: f32) -> vec3<f32> {
+  let d = g.devs[di];
+  let n = calc_normal(p);
+  let lp = (d.inv_rot * vec4<f32>(p - d.pos.xyz, 0.0)).xyz / d.pos.w;
+  let ln = (d.inv_rot * vec4<f32>(n, 0.0)).xyz;
+  let nov = max(dot(n, -rd), 0.001);
+  var m: Mat;
+  if (model_of(d) == 3) { m = mat_laptop(lp, ln, d, t, nov); } else { m = mat_phone(lp, ln, d, t, nov); }
+  var sh = 1.0;
+  var occ = 1.0;
+  if (full) {
+    sh = soft_shadow(p + n * 0.003, normalize(g.light.xyz), 12.0, j);
+    occ = calc_ao(p, n, 0.03, 3.0);
+  }
+  let f0 = mix(vec3<f32>(0.04), m.albedo, m.metal);
+  let fr = f0 + (max(vec3<f32>(1.0 - m.rough), f0) - f0) * pow(1.0 - nov, 5.0);
+  let spec = env(reflect(rd, n), m.rough) * fr * occ * mix(0.55, 1.0, sh);
+  let diff = (1.0 - m.metal) * m.albedo * irradiance(n, sh) * occ * (vec3<f32>(1.0) - fr);
+  return diff + spec + m.emit * (vec3<f32>(1.0) - fr) / 0.96;
+}
+
+fn background(uv: vec2<f32>) -> vec3<f32> {
+  let aspect = g.res.x / g.res.y;
+  let kind = i32(g.bg_b.w + 0.5);
+  var c: vec3<f32>;
+  if (kind == 2) {
+    let td = vec2<f32>(textureDimensions(texbg, 0));
+    let ta = td.x / td.y;
+    var b = uv - 0.5;
+    if (ta > aspect) { b.x *= aspect / ta; } else { b.y *= ta / aspect; }
+    c = textureSampleLevel(texbg, samp, b + 0.5, 0.0).rgb;
+  } else if (kind == 1) {
+    let t = clamp(length((uv - vec2<f32>(0.5, 0.45)) * vec2<f32>(aspect, 1.0)) * 1.3, 0.0, 1.0);
+    c = mix(g.bg_a.rgb, g.bg_b.rgb, t * t * (3.0 - 2.0 * t));
+  } else {
+    let dir = vec2<f32>(sin(g.bg_a.w), -cos(g.bg_a.w));
+    let t = clamp(dot(uv - 0.5, dir) / (0.5 * (abs(dir.x) + abs(dir.y))) * 0.5 + 0.5, 0.0, 1.0);
+    c = mix(g.bg_a.rgb, g.bg_b.rgb, t * t * (3.0 - 2.0 * t));
+  }
+  let gd = (uv - g.glow_p.xy) * vec2<f32>(aspect, 1.0);
+  c += g.glow.rgb * g.glow.w * exp(-dot(gd, gd) / max(g.glow_p.z * g.glow_p.z, 1e-4));
+  return c;
+}
+
+@fragment
+fn fs_scene(in: VOut) -> @location(0) vec4<f32> {
+  let ndc = vec2<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
+  let rd = normalize(g.cam_fwd.xyz + ndc.x * g.cam_right.w * g.cam_right.xyz + ndc.y * g.cam_up.w * g.cam_up.xyz);
+  let ro = g.cam_pos.xyz;
+  var tp = -1.0;
+  if (g.ground.z > 0.5) {
+    let den = dot(rd, g.plane.xyz);
+    if (den < -1e-4) { tp = -(dot(ro, g.plane.xyz) + g.plane.w) / den; }
+  }
+  var tmax = 80.0;
+  if (tp > 0.0) { tmax = tp; }
+  let j = hash12(in.pos.xy + vec2<f32>(g.post2.z * 7.0, 0.0));
+  let h = march(ro, rd, tmax);
+  var col = background(in.uv);
+  var depth = 1000.0;
+  if (h.x > 0.0) {
+    col = shade(ro + rd * h.x, rd, i32(h.y), h.x, true, 0.0);
+    depth = h.x;
+  } else if (tp > 0.0) {
+    let pp = ro + rd * tp;
+    let n = g.plane.xyz;
+    let sh = soft_shadow(pp + n * 0.002, normalize(g.light.xyz), 5.0, j);
+    let oc = calc_ao(pp, n, 0.12, 1.3);
+    let shadow = clamp((1.0 - sh) * 0.8 + (1.0 - oc) * 0.9, 0.0, 1.0) * g.ground.x;
+    col *= 1.0 - shadow;
+    if (g.ground.y > 0.0) {
+      let rr = reflect(rd, n);
+      let rh = march(pp + n * 0.003, rr, 15.0);
+      if (rh.x > 0.0) {
+        let rc = shade(pp + rr * rh.x, rr, i32(rh.y), tp + rh.x, false, j);
+        col = mix(col, rc, g.ground.y * exp(-rh.x * 1.5));
+      }
+    }
+    depth = tp;
+  }
+  return vec4<f32>(col, depth);
+}
+
+// ---------------------------------------------------------------- post
+
+fn coc(depth: f32) -> f32 {
+  return clamp(g.dof.y * abs(1.0 - g.dof.x / max(depth, 0.01)) * g.res.y / 1000.0, 0.0, g.dof.z);
+}
+
+@fragment
+fn fs_dof(in: VOut) -> @location(0) vec4<f32> {
+  let c0 = textureSampleLevel(tex0, samp, in.uv, 0.0);
+  if (g.dof.w < 0.5) { return c0; }
+  let px = 1.0 / vec2<f32>(textureDimensions(tex0, 0));
+  let coc0 = coc(c0.a);
+  var wsum = 1.0 / max(coc0 * coc0, 1.0);
+  var acc = c0.rgb * wsum;
+  for (var i = 0; i < 80; i++) {
+    let fi = f32(i) + 0.5;
+    let r = sqrt(fi / 80.0) * g.dof.z;
+    let a = fi * 2.39996323;
+    let s = textureSampleLevel(tex0, samp, in.uv + vec2<f32>(cos(a), sin(a)) * r * px, 0.0);
+    let cs = coc(s.a);
+    var cov = cs;
+    if (s.a > c0.a) { cov = min(cs, coc0); }
+    let w = clamp(cov - r + 1.0, 0.0, 1.0) / max(cov * cov, 1.0);
+    acc += s.rgb * w;
+    wsum += w;
+  }
+  return vec4<f32>(acc / wsum, c0.a);
+}
+
+@fragment
+fn fs_bright(in: VOut) -> @location(0) vec4<f32> {
+  let px = 1.0 / vec2<f32>(textureDimensions(tex0, 0));
+  var c = textureSampleLevel(tex0, samp, in.uv + vec2<f32>(-1.0, -1.0) * px, 0.0).rgb;
+  c += textureSampleLevel(tex0, samp, in.uv + vec2<f32>(1.0, -1.0) * px, 0.0).rgb;
+  c += textureSampleLevel(tex0, samp, in.uv + vec2<f32>(-1.0, 1.0) * px, 0.0).rgb;
+  c += textureSampleLevel(tex0, samp, in.uv + vec2<f32>(1.0, 1.0) * px, 0.0).rgb;
+  c *= 0.25;
+  let l = max(c.r, max(c.g, c.b));
+  return vec4<f32>(c * max(l - g.post.y, 0.0) / max(l, 1e-4), 1.0);
+}
+
+fn blur(uv: vec2<f32>, dir: vec2<f32>) -> vec4<f32> {
+  let px = dir / vec2<f32>(textureDimensions(tex0, 0));
+  var acc = vec3<f32>(0.0);
+  var ws = 0.0;
+  for (var i = -14; i <= 14; i++) {
+    let x = f32(i);
+    let w = exp(-x * x / 60.0);
+    acc += textureSampleLevel(tex0, samp, uv + px * x, 0.0).rgb * w;
+    ws += w;
+  }
+  return vec4<f32>(acc / ws, 1.0);
+}
+
+@fragment fn fs_blur_h(in: VOut) -> @location(0) vec4<f32> { return blur(in.uv, vec2<f32>(1.0, 0.0)); }
+@fragment fn fs_blur_v(in: VOut) -> @location(0) vec4<f32> { return blur(in.uv, vec2<f32>(0.0, 1.0)); }
+
+fn hash12(p: vec2<f32>) -> f32 {
+  var p3 = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+fn to_srgb(c: vec3<f32>) -> vec3<f32> {
+  let lo = c * 12.92;
+  let hi = 1.055 * pow(c, vec3<f32>(1.0 / 2.4)) - 0.055;
+  return select(hi, lo, c <= vec3<f32>(0.0031308));
+}
+
+fn shoulder(c: vec3<f32>) -> vec3<f32> {
+  let s = 0.92;
+  let x = max(c - vec3<f32>(s), vec3<f32>(0.0));
+  return min(c, vec3<f32>(s)) + (1.0 - s) * (vec3<f32>(1.0) - exp(-x / (1.0 - s)));
+}
+
+@fragment
+fn fs_comp(in: VOut) -> @location(0) vec4<f32> {
+  var c = textureSampleLevel(tex0, samp, in.uv, 0.0).rgb;
+  c += textureSampleLevel(tex1, samp, in.uv, 0.0).rgb * g.post.x;
+  c *= g.post2.x;
+  let v = length(in.uv - 0.5) * 1.414;
+  c *= 1.0 - g.post.z * smoothstep(0.25, 1.15, v);
+  var s = to_srgb(shoulder(max(c, vec3<f32>(0.0))));
+  let n = hash12(in.pos.xy + vec2<f32>(g.post2.z * 17.0, g.post2.z * 31.0)) - 0.5;
+  s += vec3<f32>(n) * (g.post.w * 0.12 + 1.5 / 255.0);
+  s *= g.post2.y;
+  return vec4<f32>(clamp(s, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+}
