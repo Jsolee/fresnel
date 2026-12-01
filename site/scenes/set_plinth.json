@@ -1,0 +1,4 @@
+{"size":"1200x1200","quality":3,"background":{"colors":["#111113","#050506"]},
+ "effects":{"set":"plinth","lighting":"spotlight","set_color":"#111113","prop_color":"#1d1d21","haze":0.14,"dof":4,"bloom":0.18,"vignette":0.25,"grain":0.05,"reflection":0.14,"ground_gap":0.28},
+ "shots":[{"duration":1,"camera":{"yaw":-24,"pitch":10,"distance":6.3,"fov":28,"target":[0.05,-0.22,0]},
+   "devices":[{"model":"iphone","color":"black","screen":"/Users/jsolee/Movies/Plato/captures/bitllets-cat-1796161712023.png","rotation":[0,14,0]}]}]}

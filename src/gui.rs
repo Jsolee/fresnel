@@ -20,6 +20,10 @@ const MODELS: [&str; 4] = ["iphone", "android", "ipad", "macbook"];
 const FINISHES: [&str; 9] = ["black", "silver", "white", "orange", "blue", "titanium", "green", "midnight", "pink"];
 const EASES: [&str; 7] = ["smooth", "ease", "linear", "in", "out", "expo", "spring"];
 const ANIMS: [&str; 5] = ["rise", "fade", "pop", "slide", "none"];
+const SETS: [&str; 6] = ["void", "cyc", "plinth", "arch", "blocks", "orbs"];
+const LIGHTS: [&str; 5] = ["studio", "spotlight", "neon", "sunset", "daylight"];
+const GRADES: [&str; 7] = ["neutral", "warm", "cool", "teal-orange", "mono", "punch", "matte"];
+const TRANSITIONS: [&str; 4] = ["cut", "blur", "flash", "dip"];
 const SIZES: [(&str, &str); 5] = [("story", "Story 9:16"), ("post", "Post 4:5"), ("square", "Square 1:1"), ("landscape", "Landscape 16:9"), ("4k", "Story 4K")];
 
 pub fn run(path: PathBuf) -> eframe::Result {
@@ -390,6 +394,29 @@ impl App {
         });
         egui::CollapsingHeader::new("Lights and lens").default_open(true).show(ui, |ui| {
             let fx = &mut sc.effects;
+            ui.horizontal(|ui| {
+                ui.label("Set");
+                combo(ui, "set", &mut fx.set, &SETS);
+                ui.label("Light");
+                combo(ui, "lighting", &mut fx.lighting, &LIGHTS);
+            });
+            if fx.set != "void" {
+                ui.horizontal(|ui| {
+                    ui.label("Set color");
+                    opt_color(ui, &mut fx.set_color, "#1a1a1d");
+                    ui.label("Props");
+                    opt_color(ui, &mut fx.prop_color, "#2a2a2e");
+                });
+                let mut haze = fx.haze.unwrap_or(0.0);
+                if ui.add(egui::Slider::new(&mut haze, 0.0..=1.0).text("haze")).changed() {
+                    fx.haze = Some(haze);
+                }
+            }
+            ui.horizontal(|ui| {
+                ui.label("Grade");
+                combo(ui, "grade", &mut fx.grade, &GRADES);
+            });
+            ui.add(egui::Slider::new(&mut fx.motion_blur, 0.0..=1.0).text("motion blur"));
             ui.add(egui::Slider::new(&mut fx.dof, 0.0..=12.0).text("depth of field"));
             ui.add(egui::Slider::new(&mut fx.bloom, 0.0..=1.0).text("bloom"));
             ui.add(egui::Slider::new(&mut fx.vignette, 0.0..=1.0).text("vignette"));
@@ -608,6 +635,10 @@ fn shot_ui(ui: &mut Ui, shot: &mut Shot, si: usize) {
                 ui.selectable_value(&mut shot.ease, e.into(), e);
             }
         });
+        if si > 0 {
+            ui.label("in");
+            combo(ui, &format!("tr{si}"), &mut shot.transition, &TRANSITIONS);
+        }
     });
     egui::CollapsingHeader::new("Camera").id_salt(("cam", si)).default_open(true).show(ui, |ui| {
         let c = &mut shot.camera;
@@ -617,6 +648,7 @@ fn shot_ui(ui: &mut Ui, shot: &mut Shot, si: usize) {
         track(ui, "FOV", &mut c.fov, 5.0..=120.0, 0.2);
         track(ui, "Roll", &mut c.roll, -180.0..=180.0, 0.2);
         v3(ui, "Target", &mut c.target, 0.01);
+        ui.add(egui::Slider::new(&mut c.shake, 0.0..=2.0).text("handheld"));
     });
     let mut remove = None;
     for (i, d) in shot.devices.iter_mut().enumerate() {
@@ -786,6 +818,23 @@ fn v3(ui: &mut Ui, label: &str, v: &mut V3, speed: f32) {
             *v = n;
         }
     });
+}
+
+fn combo(ui: &mut Ui, id: &str, v: &mut String, options: &[&str]) {
+    egui::ComboBox::from_id_salt(id).selected_text(v.clone()).width(92.0).show_ui(ui, |ui| {
+        for o in options {
+            ui.selectable_value(v, o.to_string(), *o);
+        }
+    });
+}
+
+fn opt_color(ui: &mut Ui, v: &mut Option<String>, fallback: &str) {
+    let mut s = v.clone().unwrap_or_else(|| fallback.into());
+    let before = s.clone();
+    color_hex(ui, &mut s);
+    if s != before {
+        *v = Some(s);
+    }
 }
 
 fn color_hex(ui: &mut Ui, s: &mut String) {

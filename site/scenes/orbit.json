@@ -1,0 +1,56 @@
+{
+  "size": "1600x900",
+  "fps": 24,
+  "quality": 3,
+  "effects": {
+    "set": "plinth",
+    "lighting": "spotlight",
+    "set_color": "#111113",
+    "prop_color": "#1d1d21",
+    "haze": 0.16,
+    "dof": 4,
+    "bloom": 0.22,
+    "vignette": 0.3,
+    "grain": 0.05,
+    "reflection": 0.12,
+    "ground_gap": 0.28,
+    "motion_blur": 0
+  },
+  "shots": [
+    {
+      "duration": 3,
+      "ease": "linear",
+      "camera": {
+        "yaw": [
+          -75,
+          75
+        ],
+        "pitch": [
+          11,
+          6
+        ],
+        "distance": [
+          5.4,
+          4.8
+        ],
+        "fov": 28,
+        "target": [
+          0,
+          -0.2,
+          0
+        ],
+        "shift": [
+          0.42,
+          -0.16
+        ]
+      },
+      "devices": [
+        {
+          "model": "iphone",
+          "color": "black",
+          "screen": "/Users/jsolee/Movies/Plato/captures/bitllets-cat-1796161712023.png"
+        }
+      ]
+    }
+  ]
+}

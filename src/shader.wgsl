@@ -1,4 +1,4 @@
-// Plató renderer: SDF raymarched devices + post (DoF, bloom, composite).
+// Plató renderer: SDF raymarched devices and sets, studio lights, post (DoF, motion blur accumulation, bloom, grade).
 
 struct Dev {
   inv_rot: mat4x4<f32>,   // world -> local rotation
@@ -26,6 +26,22 @@ struct G {
   dof: vec4<f32>,         // focus, aperture, max coc px, enabled
   post: vec4<f32>,        // bloom, threshold, vignette, grain
   post2: vec4<f32>,       // exposure, fade, frame, ss
+  set0: vec4<f32>,        // set kind (0 void 1 cyc 2 plinth 3 arch 4 blocks 5 orbs), room radius, floor y, cove radius
+  set_col: vec4<f32>,     // set albedo, w: key shadow softness
+  prop_col: vec4<f32>,    // prop albedo, w: prop size
+  anchor: vec4<f32>,      // hero center, w: plinth top y
+  key_pos: vec4<f32>,     // key light position, w: intensity
+  key_dir: vec4<f32>,     // key aim, w: cos outer cone
+  key_col: vec4<f32>,     // key color, w: cos inner cone
+  rim_l: vec4<f32>,       // left rim color x intensity
+  rim_r: vec4<f32>,       // right rim color x intensity
+  wash: vec4<f32>,        // backdrop wash color x intensity, w: key falloff norm
+  wash_pos: vec4<f32>,    // wash light position, w: wash radius
+  fill: vec4<f32>,        // ambient fill color x intensity, w: haze
+  grade0: vec4<f32>,      // lift, w: saturation
+  grade1: vec4<f32>,      // gain, w: contrast
+  fx: vec4<f32>,          // jitter px, accumulation scale, dof taps
+  trans: vec4<f32>,       // transition blur px, flash, dip, screen protection
   devs: array<Dev, 4>,
 };
 
@@ -74,6 +90,55 @@ fn sd_cyl(p: vec3<f32>, r: f32, h: f32) -> f32 {
 }
 
 fn model_of(d: Dev) -> i32 { return i32(d.color.w + 0.5); }
+
+fn sd_cyl_y(p: vec3<f32>, r: f32, h: f32, e: f32) -> f32 {
+  let d = vec2<f32>(length(p.xz) - r + e, abs(p.y) - h + e);
+  return min(max(d.x, d.y), 0.0) + length(max(d, vec2<f32>(0.0))) - e;
+}
+
+fn set_kind() -> i32 { return i32(g.set0.x + 0.5); }
+
+// The room: a floor that sweeps into a round wall (a cyclorama), seen from inside.
+fn sd_room(p: vec3<f32>) -> f32 {
+  let r = g.set0.w;
+  let a = g.set0.y - length(p.xz);
+  let b = p.y - g.set0.z;
+  if (a < r && b < r) { return r - length(vec2<f32>(r - a, r - b)); }
+  return min(a, b);
+}
+
+fn sd_props(p: vec3<f32>) -> f32 {
+  let k = set_kind();
+  let s = g.prop_col.w;
+  let a = g.anchor.xyz;
+  let top = g.anchor.w;
+  let fl = g.set0.z;
+  var d = 1e9;
+  if (k == 2 || k == 3) {
+    d = sd_cyl_y(p - vec3<f32>(a.x, (fl + top) * 0.5, a.z), 0.62 * s, (top - fl) * 0.5, 0.03);
+  }
+  if (k == 3) {
+    let q = p - vec3<f32>(a.x, fl, a.z - 1.55 * s);
+    let w = 1.15 * s;
+    let hs = 2.5 * s;
+    let qx = abs(q.x);
+    var d2 = max(qx - w, -q.y);
+    if (q.y > hs) { d2 = length(vec2<f32>(qx, q.y - hs)) - w; }
+    let dd = vec2<f32>(d2, abs(q.z) - 0.1 * s);
+    d = min(d, min(max(dd.x, dd.y), 0.0) + length(max(dd, vec2<f32>(0.0))) - 0.01);
+  }
+  if (k == 4) {
+    d = sd_rbox(p - vec3<f32>(a.x, (fl + top) * 0.5, a.z), vec3<f32>(0.78 * s, (top - fl) * 0.5, 0.62 * s), 0.035);
+    d = min(d, sd_rbox(p - vec3<f32>(a.x - 1.3 * s, fl + 1.15 * s, a.z - 0.75 * s), vec3<f32>(0.46 * s, 1.15 * s, 0.46 * s), 0.035));
+    d = min(d, sd_rbox(p - vec3<f32>(a.x + 1.2 * s, fl + 0.32 * s, a.z + 0.15 * s), vec3<f32>(0.42 * s, 0.32 * s, 0.42 * s), 0.035));
+  }
+  if (k == 5) {
+    d = length(p - (a + vec3<f32>(-1.25, 0.6, -0.35) * s)) - 0.28 * s;
+    d = min(d, length(p - (a + vec3<f32>(1.6, 1.0, -1.5) * s)) - 0.16 * s);
+    d = min(d, length(p - vec3<f32>(a.x + 2.0 * s, fl + 0.6 * s, a.z - 2.0 * s)) - 0.6 * s);
+  }
+  return d;
+}
 
 fn sd_buttons(p: vec3<f32>, hb: vec3<f32>, model: i32) -> f32 {
   var d = 1e9;
@@ -142,10 +207,10 @@ fn sd_device(p: vec3<f32>, d: Dev) -> f32 {
   return s;
 }
 
-fn map(p: vec3<f32>) -> vec2<f32> { return map_m(p, 0.05); }
+fn map(p: vec3<f32>) -> vec2<f32> { return map_m(p, 0.05, true); }
 
 // margin: distance below which the exact SDF replaces the bounding-sphere estimate
-fn map_m(p: vec3<f32>, margin: f32) -> vec2<f32> {
+fn map_m(p: vec3<f32>, margin: f32, room: bool) -> vec2<f32> {
   var best = 1e9;
   var id = -1.0;
   let n = i32(g.cam_fwd.w);
@@ -159,6 +224,14 @@ fn map_m(p: vec3<f32>, margin: f32) -> vec2<f32> {
       di = sd_device(lp, d) * s;
     }
     if (di < best) { best = di; id = f32(i); }
+  }
+  if (set_kind() > 0) {
+    if (room) {
+      let dr = sd_room(p);
+      if (dr < best) { best = dr; id = 10.0; }
+    }
+    let dp = sd_props(p);
+    if (dp < best) { best = dp; id = 11.0; }
   }
   return vec2<f32>(best, id);
 }
@@ -180,12 +253,12 @@ fn march(ro: vec3<f32>, rd: vec3<f32>, tmax: f32) -> vec2<f32> {
   return vec2<f32>(-1.0, -1.0);
 }
 
-fn soft_shadow(ro: vec3<f32>, rd: vec3<f32>, k: f32, j: f32) -> f32 {
+fn soft_shadow(ro: vec3<f32>, rd: vec3<f32>, k: f32, j: f32, tmax: f32) -> f32 {
   var res = 1.0;
   var t = 0.005 + j * 0.04;
   var ph = 1e10;
   for (var i = 0; i < 96; i++) {
-    let h = map_m(ro + rd * t, 1.2).x;
+    let h = map_m(ro + rd * t, 1.2, false).x;
     // beyond the margin h is only a bounding-sphere estimate: skip it to avoid sphere-shaped penumbras
     if (h < 1.2) {
       let y = h * h / (2.0 * ph);
@@ -194,7 +267,7 @@ fn soft_shadow(ro: vec3<f32>, rd: vec3<f32>, k: f32, j: f32) -> f32 {
     }
     ph = h;
     t += clamp(h, 0.01, 0.18) * (0.85 + 0.3 * j);
-    if (res < 0.001 || t > 15.0 || h > 2.5) { break; }
+    if (res < 0.001 || t > tmax || h > 2.5) { break; }
   }
   res = clamp(res, 0.0, 1.0);
   return res * res * (3.0 - 2.0 * res);
@@ -205,7 +278,7 @@ fn calc_ao(p: vec3<f32>, n: vec3<f32>, r: f32, k: f32) -> f32 {
   var sca = 1.0;
   for (var i = 0; i < 5; i++) {
     let h = 0.004 + r * f32(i);
-    occ += (h - map_m(p + n * h, 1.0).x) * sca;
+    occ += (h - map_m(p + n * h, 1.0, true).x) * sca;
     sca *= 0.8;
   }
   return clamp(1.0 - k * occ, 0.0, 1.0);
@@ -233,23 +306,55 @@ const SWEEP_L = vec3<f32>(0.5571, 0.3714, 0.7428);
 
 fn sky_tint() -> vec3<f32> { return mix(g.bg_b.rgb, g.bg_a.rgb, 0.5) * 0.55 + g.glow.rgb * g.glow.w * 0.15; }
 
+// Key: a spot light with a soft cone and inverse-square falloff, normalized to 1 at the subject.
+fn key_light(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+  let lv = g.key_pos.xyz - p;
+  let d2 = dot(lv, lv);
+  let l = lv * inverseSqrt(d2);
+  let cone = smoothstep(g.key_dir.w, g.key_col.w, dot(-l, g.key_dir.xyz));
+  return g.key_col.rgb * g.key_pos.w * g.wash.w / (d2 + 1.0) * cone * max(dot(n, l), 0.0);
+}
+
+fn wash_light(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+  let lv = g.wash_pos.xyz - p;
+  let d2 = dot(lv, lv);
+  let r2 = g.wash_pos.w * g.wash_pos.w;
+  return g.wash.rgb * r2 / (d2 + r2) * max(dot(n, lv * inverseSqrt(d2)), 0.0);
+}
+
+fn hemi(n: vec3<f32>) -> vec3<f32> {
+  return g.fill.rgb * (0.55 + 0.45 * n.y);
+}
+
+// What a mirror sees: the room (or the void's tint) plus the softboxes.
 fn env(d: vec3<f32>, rough: f32) -> vec3<f32> {
   let k = g.ground.w;
-  var c = mix(vec3<f32>(0.004), sky_tint() + vec3<f32>(0.025), smoothstep(-0.4, 0.9, d.y)) * k;
-  c += k * 5.0 * softbox(d, normalize(g.light.xyz), vec2<f32>(0.55, 0.38), rough);
-  c += k * 3.0 * softbox(d, RIGHT_L, vec2<f32>(0.09, 1.2), rough);
-  c += k * 1.8 * softbox(d, LEFT_L, vec2<f32>(0.06, 1.2), rough);
-  c += k * 1.4 * softbox(d, TOP_L, vec2<f32>(1.0, 0.09), rough);
-  c += k * 1.0 * softbox(d, SWEEP_L, vec2<f32>(0.45, 0.3), rough);
+  var c: vec3<f32>;
+  if (set_kind() > 0) {
+    let room = g.set_col.rgb * (g.fill.rgb + g.key_col.rgb * g.key_pos.w * 0.3);
+    c = mix(room * 0.6, room, smoothstep(-0.6, 0.1, d.y)) * mix(1.0, 0.35, smoothstep(0.3, 1.0, d.y));
+    c += g.wash.rgb * 0.35 * smoothstep(0.2, 0.9, -d.z);
+  } else {
+    c = mix(vec3<f32>(0.004), sky_tint() + vec3<f32>(0.025), smoothstep(-0.4, 0.9, d.y)) * k;
+  }
+  c += k * 5.0 * g.key_col.rgb * min(g.key_pos.w, 2.0) * softbox(d, normalize(g.light.xyz), vec2<f32>(0.55, 0.38), rough);
+  c += k * 3.0 * g.rim_r.rgb * softbox(d, RIGHT_L, vec2<f32>(0.14, 1.3), rough);
+  c += k * 3.0 * g.rim_l.rgb * softbox(d, LEFT_L, vec2<f32>(0.12, 1.3), rough);
+  c += k * 1.4 * g.fill.rgb * softbox(d, TOP_L, vec2<f32>(1.0, 0.09), rough);
+  c += k * 1.0 * softbox(d, SWEEP_L, vec2<f32>(0.45, 0.3), rough) * (g.fill.rgb + vec3<f32>(0.3));
   return c;
 }
 
-fn irradiance(n: vec3<f32>, sh: f32) -> vec3<f32> {
+fn irradiance(p: vec3<f32>, n: vec3<f32>, sh: f32) -> vec3<f32> {
   let k = g.ground.w;
-  var c = mix(vec3<f32>(0.02), sky_tint() + vec3<f32>(0.06), n.y * 0.5 + 0.5) * k;
-  c += k * 1.7 * max(dot(n, normalize(g.light.xyz)), 0.0) * sh;
-  c += k * 0.5 * max(dot(n, RIGHT_L), 0.0);
-  c += k * 0.3 * max(dot(n, LEFT_L), 0.0);
+  var c = hemi(n) * k;
+  if (set_kind() == 0) {
+    c += mix(vec3<f32>(0.02), sky_tint() + vec3<f32>(0.06), n.y * 0.5 + 0.5) * k * 0.6;
+  }
+  c += k * 1.7 * key_light(p, n) * sh;
+  c += k * 0.5 * g.rim_r.rgb * max(dot(n, RIGHT_L), 0.0);
+  c += k * 0.5 * g.rim_l.rgb * max(dot(n, LEFT_L), 0.0);
+  c += wash_light(p, n);
   return c;
 }
 
@@ -388,7 +493,7 @@ fn mat_laptop(lp: vec3<f32>, ln: vec3<f32>, d: Dev, t: f32, nov: f32) -> Mat {
   return m;
 }
 
-fn shade(p: vec3<f32>, rd: vec3<f32>, di: i32, t: f32, full: bool, j: f32) -> vec3<f32> {
+fn shade(p: vec3<f32>, rd: vec3<f32>, di: i32, t: f32, full: bool, j: f32) -> vec4<f32> {
   let d = g.devs[di];
   let n = calc_normal(p);
   let lp = (d.inv_rot * vec4<f32>(p - d.pos.xyz, 0.0)).xyz / d.pos.w;
@@ -399,14 +504,53 @@ fn shade(p: vec3<f32>, rd: vec3<f32>, di: i32, t: f32, full: bool, j: f32) -> ve
   var sh = 1.0;
   var occ = 1.0;
   if (full) {
-    sh = soft_shadow(p + n * 0.003, normalize(g.light.xyz), 12.0, j);
+    let lv = g.key_pos.xyz - p;
+    sh = soft_shadow(p + n * 0.003, normalize(lv), g.set_col.w * 1.5, j, length(lv));
     occ = calc_ao(p, n, 0.03, 3.0);
   }
-  let f0 = mix(vec3<f32>(0.04), m.albedo, m.metal);
+  // dark metals (space black titanium) still reflect about a sixth of the light
+  let f0 = mix(vec3<f32>(0.04), max(m.albedo, vec3<f32>(0.16)), m.metal);
   let fr = f0 + (max(vec3<f32>(1.0 - m.rough), f0) - f0) * pow(1.0 - nov, 5.0);
   let spec = env(reflect(rd, n), m.rough) * fr * occ * mix(0.55, 1.0, sh);
-  let diff = (1.0 - m.metal) * m.albedo * irradiance(n, sh) * occ * (vec3<f32>(1.0) - fr);
-  return diff + spec + m.emit * (vec3<f32>(1.0) - fr) / 0.96;
+  let diff = (1.0 - m.metal) * m.albedo * irradiance(p, n, sh) * occ * (vec3<f32>(1.0) - fr);
+  let mask = select(0.0, 1.0, dot(m.emit, vec3<f32>(1.0)) > 0.0);
+  return vec4<f32>(diff + spec + m.emit * (vec3<f32>(1.0) - fr) / 0.96, mask);
+}
+
+fn set_albedo(id: i32) -> vec3<f32> {
+  if (id == 11) { return g.prop_col.rgb; }
+  return g.set_col.rgb;
+}
+
+// Set and props without reflections (used inside reflections).
+fn shade_set_simple(p: vec3<f32>, id: i32) -> vec3<f32> {
+  let n = calc_normal(p);
+  return set_albedo(id) * (key_light(p, n) * 1.7 + wash_light(p, n) + hemi(n)) * g.ground.w;
+}
+
+fn shade_set(p: vec3<f32>, rd: vec3<f32>, id: i32, t: f32, j: f32) -> vec3<f32> {
+  let n = calc_normal(p);
+  let lv = g.key_pos.xyz - p;
+  let sh = soft_shadow(p + n * 0.004, normalize(lv), g.set_col.w, j, length(lv));
+  let oc = calc_ao(p, n, 0.09, 1.5);
+  let alb = set_albedo(id);
+  var col = alb * (key_light(p, n) * 1.7 * sh + wash_light(p, n) + hemi(n) * oc) * g.ground.w;
+  if (id == 11) {
+    let r = reflect(rd, n);
+    col += env(r, 0.45) * 0.04 * oc;
+  }
+  if (id == 10 && n.y > 0.9 && g.ground.y > 0.0) {
+    let r = reflect(rd, n);
+    let rh = march(p + n * 0.004, r, 30.0);
+    var rc = vec3<f32>(0.0);
+    if (rh.x > 0.0) {
+      let q = p + r * rh.x;
+      if (rh.y < 9.5) { rc = shade(q, r, i32(rh.y), t + rh.x, false, j).rgb; } else { rc = shade_set_simple(q, i32(rh.y)); }
+    }
+    let fres = 0.25 + 0.75 * pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+    col = mix(col, rc, g.ground.y * fres);
+  }
+  return col;
 }
 
 fn background(uv: vec2<f32>) -> vec3<f32> {
@@ -434,70 +578,117 @@ fn background(uv: vec2<f32>) -> vec3<f32> {
 
 @fragment
 fn fs_scene(in: VOut) -> @location(0) vec4<f32> {
-  let ndc = vec2<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
+  let ndc = vec2<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0) + g.fx.xy * vec2<f32>(2.0 / g.res.x, -2.0 / g.res.y);
   let rd = normalize(g.cam_fwd.xyz + ndc.x * g.cam_right.w * g.cam_right.xyz + ndc.y * g.cam_up.w * g.cam_up.xyz);
   let ro = g.cam_pos.xyz;
-  var tp = -1.0;
-  if (g.ground.z > 0.5) {
-    let den = dot(rd, g.plane.xyz);
-    if (den < -1e-4) { tp = -(dot(ro, g.plane.xyz) + g.plane.w) / den; }
-  }
-  var tmax = 80.0;
-  if (tp > 0.0) { tmax = tp; }
-  let j = hash12(in.pos.xy + vec2<f32>(g.post2.z * 7.0, 0.0));
-  let h = march(ro, rd, tmax);
-  var col = background(in.uv);
+  let j = hash12(in.pos.xy + vec2<f32>(g.post2.z * 7.0 + g.fx.x * 13.0, g.fx.y * 17.0));
+  var col: vec3<f32>;
   var depth = 1000.0;
-  if (h.x > 0.0) {
-    col = shade(ro + rd * h.x, rd, i32(h.y), h.x, true, 0.0);
-    depth = h.x;
-  } else if (tp > 0.0) {
-    let pp = ro + rd * tp;
-    let n = g.plane.xyz;
-    let sh = soft_shadow(pp + n * 0.002, normalize(g.light.xyz), 5.0, j);
-    let oc = calc_ao(pp, n, 0.12, 1.3);
-    let shadow = clamp((1.0 - sh) * 0.8 + (1.0 - oc) * 0.9, 0.0, 1.0) * g.ground.x;
-    col *= 1.0 - shadow;
-    if (g.ground.y > 0.0) {
-      let rr = reflect(rd, n);
-      let rh = march(pp + n * 0.003, rr, 15.0);
-      if (rh.x > 0.0) {
-        let rc = shade(pp + rr * rh.x, rr, i32(rh.y), tp + rh.x, false, j);
-        col = mix(col, rc, g.ground.y * exp(-rh.x * 1.5));
+  var mask = 0.0;
+  if (set_kind() > 0) {
+    let h = march(ro, rd, 90.0);
+    col = g.fill.rgb * 0.25;
+    if (h.x > 0.0) {
+      let p = ro + rd * h.x;
+      if (h.y < 9.5) {
+        let sc = shade(p, rd, i32(h.y), h.x, true, 0.0);
+        col = sc.rgb;
+        mask = sc.a;
+      } else {
+        col = shade_set(p, rd, i32(h.y), h.x, j);
       }
+      depth = h.x;
     }
-    depth = tp;
+  } else {
+    var tp = -1.0;
+    if (g.ground.z > 0.5) {
+      let den = dot(rd, g.plane.xyz);
+      if (den < -1e-4) { tp = -(dot(ro, g.plane.xyz) + g.plane.w) / den; }
+    }
+    var tmax = 80.0;
+    if (tp > 0.0) { tmax = tp; }
+    let h = march(ro, rd, tmax);
+    col = background(in.uv);
+    if (h.x > 0.0) {
+      let sc = shade(ro + rd * h.x, rd, i32(h.y), h.x, true, 0.0);
+      col = sc.rgb;
+      mask = sc.a;
+      depth = h.x;
+    } else if (tp > 0.0) {
+      let pp = ro + rd * tp;
+      let n = g.plane.xyz;
+      let sh = soft_shadow(pp + n * 0.002, normalize(g.light.xyz), 5.0, j, 15.0);
+      let oc = calc_ao(pp, n, 0.12, 1.3);
+      let shadow = clamp((1.0 - sh) * 0.8 + (1.0 - oc) * 0.9, 0.0, 1.0) * g.ground.x;
+      col *= 1.0 - shadow;
+      if (g.ground.y > 0.0) {
+        let rr = reflect(rd, n);
+        let rh = march(pp + n * 0.003, rr, 15.0);
+        if (rh.x > 0.0) {
+          let rc = shade(pp + rr * rh.x, rr, i32(rh.y), tp + rh.x, false, j).rgb;
+          col = mix(col, rc, g.ground.y * exp(-rh.x * 1.5));
+        }
+      }
+      depth = tp;
+    }
   }
-  return vec4<f32>(col, depth);
+  // haze: the key's beam made visible, plus a little depth fog
+  if (g.fill.w > 0.0) {
+    let tend = min(depth, 40.0);
+    var acc = vec3<f32>(0.0);
+    for (var i = 0; i < 24; i++) {
+      let ps = ro + rd * ((f32(i) + j) / 24.0 * tend);
+      let lv = g.key_pos.xyz - ps;
+      let d2 = dot(lv, lv);
+      let l = lv * inverseSqrt(d2);
+      let cone = smoothstep(g.key_dir.w, g.key_col.w, dot(-l, g.key_dir.xyz));
+      acc += g.key_col.rgb * g.key_pos.w * g.wash.w / (d2 + 1.0) * cone;
+    }
+    col += acc * tend / 24.0 * g.fill.w * 0.02;
+    col = mix(col, g.fill.rgb * 0.5, 1.0 - exp(-tend * g.fill.w * 0.012));
+  }
+  return vec4<f32>(col, select(depth, -depth, mask > 0.5));
 }
 
 // ---------------------------------------------------------------- post
 
-fn coc(depth: f32) -> f32 {
-  return clamp(g.dof.y * abs(1.0 - g.dof.x / max(depth, 0.01)) * g.res.y / 1000.0, 0.0, g.dof.z);
+fn coc(depth_signed: f32) -> f32 {
+  let depth = abs(depth_signed);
+  let c = clamp(g.dof.y * abs(1.0 - g.dof.x / max(depth, 0.01)) * g.res.y / 1000.0, 0.0, g.dof.z);
+  return max(c, min(g.trans.x, g.dof.z));
 }
 
 @fragment
 fn fs_dof(in: VOut) -> @location(0) vec4<f32> {
   let c0 = textureSampleLevel(tex0, samp, in.uv, 0.0);
-  if (g.dof.w < 0.5) { return c0; }
+  if (g.dof.w < 0.5 && g.trans.x <= 0.0) { return c0; }
   let px = 1.0 / vec2<f32>(textureDimensions(tex0, 0));
   let coc0 = coc(c0.a);
   var wsum = 1.0 / max(coc0 * coc0, 1.0);
   var acc = c0.rgb * wsum;
+  let taps = max(g.fx.w, 8.0);
+  // rotate the pattern per subframe and pixel so accumulated subframes average into smooth bokeh
+  let spin = (g.fx.x + g.fx.y * 1.7) * 6.2831 + hash12(in.pos.xy) * 6.2831 * step(0.5, 1.0 - g.fx.z);
   for (var i = 0; i < 80; i++) {
+    if (f32(i) >= taps) { break; }
     let fi = f32(i) + 0.5;
-    let r = sqrt(fi / 80.0) * g.dof.z;
-    let a = fi * 2.39996323;
+    let r = sqrt(fi / taps) * g.dof.z;
+    let a = fi * 2.39996323 + spin;
     let s = textureSampleLevel(tex0, samp, in.uv + vec2<f32>(cos(a), sin(a)) * r * px, 0.0);
     let cs = coc(s.a);
     var cov = cs;
-    if (s.a > c0.a) { cov = min(cs, coc0); }
+    if (abs(s.a) > abs(c0.a)) { cov = min(cs, coc0); }
     let w = clamp(cov - r + 1.0, 0.0, 1.0) / max(cov * cov, 1.0);
     acc += s.rgb * w;
     wsum += w;
   }
   return vec4<f32>(acc / wsum, c0.a);
+}
+
+// Adds one subframe into the accumulation target (additive blend).
+@fragment
+fn fs_accum(in: VOut) -> @location(0) vec4<f32> {
+  return textureSampleLevel(tex0, samp, in.uv, 0.0);
 }
 
 @fragment
@@ -507,7 +698,7 @@ fn fs_bright(in: VOut) -> @location(0) vec4<f32> {
   c += textureSampleLevel(tex0, samp, in.uv + vec2<f32>(1.0, -1.0) * px, 0.0).rgb;
   c += textureSampleLevel(tex0, samp, in.uv + vec2<f32>(-1.0, 1.0) * px, 0.0).rgb;
   c += textureSampleLevel(tex0, samp, in.uv + vec2<f32>(1.0, 1.0) * px, 0.0).rgb;
-  c *= 0.25;
+  c *= 0.25 * g.fx.z;
   let l = max(c.r, max(c.g, c.b));
   return vec4<f32>(c * max(l - g.post.y, 0.0) / max(l, 1e-4), 1.0);
 }
@@ -540,6 +731,13 @@ fn to_srgb(c: vec3<f32>) -> vec3<f32> {
   return select(hi, lo, c <= vec3<f32>(0.0031308));
 }
 
+fn grade(c: vec3<f32>) -> vec3<f32> {
+  var x = c * g.grade1.rgb + g.grade0.rgb;
+  let lum = dot(x, vec3<f32>(0.2126, 0.7152, 0.0722));
+  x = max(mix(vec3<f32>(lum), x, g.grade0.w), vec3<f32>(0.0));
+  return 0.18 * pow(x / 0.18, vec3<f32>(g.grade1.w));
+}
+
 fn shoulder(c: vec3<f32>) -> vec3<f32> {
   let s = 0.92;
   let x = max(c - vec3<f32>(s), vec3<f32>(0.0));
@@ -548,14 +746,18 @@ fn shoulder(c: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn fs_comp(in: VOut) -> @location(0) vec4<f32> {
-  var c = textureSampleLevel(tex0, samp, in.uv, 0.0).rgb;
+  let a = textureSampleLevel(tex0, samp, in.uv, 0.0);
+  var c = a.rgb * g.fx.z;
   c += textureSampleLevel(tex1, samp, in.uv, 0.0).rgb * g.post.x;
   c *= g.post2.x;
+  // the app's own screen keeps its colors: the grade skips it
+  c = mix(grade(c), c, select(0.0, g.trans.w, a.a < 0.0));
   let v = length(in.uv - 0.5) * 1.414;
   c *= 1.0 - g.post.z * smoothstep(0.25, 1.15, v);
   var s = to_srgb(shoulder(max(c, vec3<f32>(0.0))));
   let n = hash12(in.pos.xy + vec2<f32>(g.post2.z * 17.0, g.post2.z * 31.0)) - 0.5;
   s += vec3<f32>(n) * (g.post.w * 0.12 + 1.5 / 255.0);
-  s *= g.post2.y;
+  s = mix(s, vec3<f32>(1.0), g.trans.y);
+  s *= g.post2.y * (1.0 - g.trans.z);
   return vec4<f32>(clamp(s, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }

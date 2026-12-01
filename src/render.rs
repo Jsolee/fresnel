@@ -38,7 +38,79 @@ struct Globals {
     dof: V4,
     post: V4,
     post2: V4,
+    set0: V4,
+    set_col: V4,
+    prop_col: V4,
+    anchor: V4,
+    key_pos: V4,
+    key_dir: V4,
+    key_col: V4,
+    rim_l: V4,
+    rim_r: V4,
+    wash: V4,
+    wash_pos: V4,
+    fill: V4,
+    grade0: V4,
+    grade1: V4,
+    fx: V4,
+    trans: V4,
     devs: [DevU; 4],
+}
+
+/// A lighting setup: key spot, rims, backdrop wash and fill.
+struct Look {
+    key: &'static str,
+    key_i: f32,
+    dir: [f32; 3],
+    dist: f32,
+    cone: [f32; 2],
+    soft: f32,
+    rims: [(&'static str, f32); 2],
+    wash: (&'static str, f32),
+    fill: (&'static str, f32),
+    haze: f32,
+}
+
+fn look(name: &str) -> Look {
+    match name {
+        "spotlight" => Look { key: "#ffffff", key_i: 2.6, dir: [-0.3, 1.0, 0.6], dist: 6.5, cone: [24.0, 9.0], soft: 9.0, rims: [("#ffffff", 0.5), ("#ffffff", 0.7)], wash: ("#ffffff", 0.0), fill: ("#2c2c34", 0.03), haze: 0.22 },
+        "neon" => Look { key: "#f3eaff", key_i: 0.8, dir: [0.25, 0.9, 0.8], dist: 7.0, cone: [36.0, 20.0], soft: 6.0, rims: [("#ff3d8b", 3.6), ("#3d6bff", 3.2)], wash: ("#8b3dff", 1.4), fill: ("#1a1024", 0.1), haze: 0.12 },
+        "sunset" => Look { key: "#ffab66", key_i: 1.6, dir: [-0.85, 0.42, 0.35], dist: 9.0, cone: [50.0, 30.0], soft: 4.0, rims: [("#ffd2a8", 0.6), ("#8fb0ff", 0.9)], wash: ("#ff8a50", 0.6), fill: ("#3a4a78", 0.22), haze: 0.12 },
+        "daylight" => Look { key: "#ffffff", key_i: 1.0, dir: [-0.35, 1.0, 0.55], dist: 9.0, cone: [72.0, 45.0], soft: 3.0, rims: [("#ffffff", 0.5), ("#ffffff", 0.7)], wash: ("#ffffff", 0.12), fill: ("#e6eaf0", 0.34), haze: 0.0 },
+        _ => Look { key: "#fff6ee", key_i: 1.0, dir: [-0.5, 0.8, 0.6], dist: 7.0, cone: [42.0, 28.0], soft: 6.0, rims: [("#ffffff", 0.6), ("#ffffff", 1.0)], wash: ("#ffffff", 0.0), fill: ("#c8ccd6", 0.18), haze: 0.0 },
+    }
+}
+
+/// Lift, gain, saturation, contrast.
+fn grade(name: &str) -> ([f32; 3], [f32; 3], f32, f32) {
+    match name {
+        "warm" => ([0.003, 0.0015, 0.0], [1.05, 1.0, 0.9], 1.05, 1.04),
+        "cool" => ([0.0, 0.0015, 0.004], [0.93, 1.0, 1.07], 1.0, 1.04),
+        "teal-orange" => ([0.0, 0.004, 0.008], [1.07, 0.99, 0.9], 1.12, 1.08),
+        "mono" => ([0.0; 3], [1.0; 3], 0.0, 1.12),
+        "punch" => ([0.0; 3], [1.0; 3], 1.18, 1.15),
+        "matte" => ([0.012, 0.012, 0.014], [0.96; 3], 0.92, 0.92),
+        _ => ([0.0; 3], [1.0; 3], 1.0, 1.0),
+    }
+}
+
+fn lin(hex: &str, k: f32) -> [f32; 3] {
+    scene::linear(scene::color(hex)).map(|c| c * k)
+}
+
+fn halton(mut i: u32, b: u32) -> f32 {
+    let (mut f, mut r) = (1.0, 0.0);
+    while i > 0 {
+        f /= b as f32;
+        r += f * (i % b) as f32;
+        i /= b;
+    }
+    r
+}
+
+fn bump(d: f32, w: f32) -> f32 {
+    let x = (1.0 - d / w).clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
 }
 
 pub struct Model {
@@ -87,6 +159,7 @@ struct Targets {
     ss: u32,
     hdr: Tex,
     dof: Tex,
+    accum: Tex,
     bright: Tex,
     blur: Tex,
     out: wgpu::Texture,
@@ -129,6 +202,7 @@ struct VO { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
 "#;
 
 const PASSES: [&str; 6] = ["fs_scene", "fs_dof", "fs_bright", "fs_blur_h", "fs_blur_v", "fs_comp"];
+const ADD: wgpu::BlendComponent = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add };
 
 impl Renderer {
     pub fn headless() -> R<Self> {
@@ -200,7 +274,8 @@ impl Renderer {
             })
         };
         let tri = wgpu::PrimitiveTopology::TriangleList;
-        let pipes = PASSES.iter().map(|fs| pipe(&module, &layout, "vs_full", fs, if *fs == "fs_comp" { OUT } else { HDR }, None, tri)).collect();
+        let mut pipes: Vec<_> = PASSES.iter().map(|fs| pipe(&module, &layout, "vs_full", fs, if *fs == "fs_comp" { OUT } else { HDR }, None, tri)).collect();
+        pipes.push(pipe(&module, &layout, "vs_full", "fs_accum", HDR, Some(wgpu::BlendState { color: ADD, alpha: ADD }), tri));
         let sprite_pipe = pipe(&smodule, &slayout, "vs", "fs", OUT, Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), wgpu::PrimitiveTopology::TriangleStrip);
         let ubuf = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
@@ -346,6 +421,7 @@ impl Renderer {
             ss,
             hdr: Self::make_tex(d, w * ss, h * ss, 1, HDR),
             dof: Self::make_tex(d, w * ss, h * ss, 1, HDR),
+            accum: Self::make_tex(d, w * ss, h * ss, 1, HDR),
             bright: Self::make_tex(d, bw, bh, 1, HDR),
             blur: Self::make_tex(d, bw, bh, 1, HDR),
             out,
@@ -378,87 +454,49 @@ impl Renderer {
 
     /// Render scene time `t` (seconds) at w x h with ss x ss supersampling into the output texture.
     pub fn render(&mut self, scene: &Scene, t: f32, w: u32, h: u32, ss: u32) -> R<()> {
+        self.render_ex(scene, t, w, h, ss, 1, 0.0)
+    }
+
+    /// Like `render`, averaging `samples` jittered subframes spread over `shutter` of a frame (motion blur).
+    pub fn render_ex(&mut self, scene: &Scene, t: f32, w: u32, h: u32, ss: u32, samples: u32, shutter: f32) -> R<()> {
         let ss = ss.clamp(1, 2);
+        let k = samples.clamp(1, 32);
         self.ensure_targets(w, h, ss);
-        let (si, local) = scene.locate(t);
-        let shot = scene.shots.get(si).ok_or("scene has no shots")?;
-        let dur = shot.duration.max(0.1);
-        let (u, ease) = (local / dur, shot.ease.as_str());
-        let fps = scene.fps.clamp(1, 120) as f32;
-        let bg = shot.background.as_ref().unwrap_or(&scene.background);
-        let fx = shot.effects.as_ref().unwrap_or(&scene.effects);
-        let cam = shot.camera.eval(u, ease);
-        let (rw, rh) = ((w * ss) as f32, (h * ss) as f32);
-
-        let mut g: Globals = bytemuck::Zeroable::zeroed();
-        let mut slots: Vec<Option<String>> = vec![];
-        let mut low = f32::INFINITY;
-        let mut back = f32::INFINITY;
-        let n = shot.devices.len().min(4);
-        for (i, dev) in shot.devices.iter().take(4).enumerate() {
-            let st = dev.eval(u, ease, t, i as f32);
-            let m = model(&dev.model);
-            let screen = dev.screen.as_deref().and_then(|p| self.ensure_media(p, (local * fps) as i64, fps));
-            let (mut fx_, mut fy, mut slot) = (1.0, 1.0, -1.0);
-            if let Some((key, tw, th)) = screen {
-                let (a, sa) = (tw as f32 / th as f32, m.scr[0] / m.scr[1]);
-                fy = (a / sa).min(1.0);
-                fx_ = (sa / a).min(1.0);
-                slot = slots.len() as f32;
-                slots.push(Some(key));
-            }
-            let lin = scene::linear(scene::color(&dev.color));
-            g.devs[i] = DevU {
-                inv_rot: Mat4::from_quat(st.rot.inverse()).to_cols_array_2d(),
-                pos: [st.pos.x, st.pos.y, st.pos.z, st.scale],
-                half: [m.half[0], m.half[1], m.half[2], m.radius],
-                scr: m.scr,
-                uvp: [fx_, fy, st.scroll * (1.0 - fy), dev.brightness],
-                color: [lin[0], lin[1], lin[2], m.id],
-                misc: [m.edge, st.lid.to_radians(), slot, m.bound],
-            };
-            // ground plane from the shot's first frame so it does not jitter
-            let p0 = dev.position.at(0.0, ease);
-            let r = dev.rotation.at(0.0, ease);
-            let rot = Mat3::from_quat(Quat::from_euler(EulerRot::YXZ, r.y.to_radians(), r.x.to_radians(), r.z.to_radians()));
-            let s0 = dev.scale.at(0.0, ease);
-            let ext = |axis: Vec3| (0..3).map(|c| rot.col(c).dot(axis).abs() * m.extent[c]).sum::<f32>() * s0;
-            low = low.min(p0.y - ext(Vec3::Y));
-            back = back.min(p0.z - ext(Vec3::Z));
+        if scene.shots.is_empty() {
+            return Err("scene has no shots".into());
         }
-        let bg_img = bg.image.as_deref().and_then(|p| self.ensure_media(p, 0, fps));
-
-        let tan_x = cam.tan_y * w as f32 / h as f32;
-        g.cam_pos = [cam.pos.x, cam.pos.y, cam.pos.z, t];
-        g.cam_right = [cam.right.x, cam.right.y, cam.right.z, tan_x];
-        g.cam_up = [cam.up.x, cam.up.y, cam.up.z, cam.tan_y];
-        g.cam_fwd = [cam.fwd.x, cam.fwd.y, cam.fwd.z, n as f32];
-        g.res = [rw, rh, w as f32, h as f32];
-        let c0 = scene::linear(scene::color(bg.colors.first().map(String::as_str).unwrap_or("#111111")));
-        let c1 = scene::linear(scene::color(bg.colors.get(1).or(bg.colors.first()).map(String::as_str).unwrap_or("#000000")));
-        let kind = if bg_img.is_some() { 2.0 } else if bg.kind == "radial" { 1.0 } else { 0.0 };
-        g.bg_a = [c0[0], c0[1], c0[2], bg.angle.to_radians()];
-        g.bg_b = [c1[0], c1[1], c1[2], kind];
-        let gl = bg.glow.as_deref().map(|c| scene::linear(scene::color(c))).unwrap_or([0.0; 3]);
-        g.glow = [gl[0], gl[1], gl[2], if bg.glow.is_some() { bg.glow_strength } else { 0.0 }];
-        g.glow_p = [bg.glow_pos[0], bg.glow_pos[1], bg.glow_size, 0.0];
-        let l = Vec3::from(fx.light).normalize_or(Vec3::Y);
-        g.light = [l.x, l.y, l.z, 1.0];
-        let (plane, on) = match fx.ground.as_str() {
-            "wall" => ([0.0, 0.0, 1.0, -(back - fx.ground_gap)], n > 0),
-            "none" => ([0.0, 1.0, 0.0, 0.0], false),
-            _ => ([0.0, 1.0, 0.0, -(low - fx.ground_gap)], n > 0),
-        };
-        g.plane = plane;
-        g.ground = [fx.shadow, fx.reflection, if on { 1.0 } else { 0.0 }, fx.env];
-        g.dof = [fx.focus.unwrap_or(cam.distance), fx.dof, 0.014 * rh, if fx.dof > 0.0 { 1.0 } else { 0.0 }];
-        g.post = [fx.bloom, fx.bloom_threshold, fx.vignette, fx.grain];
+        let fps = scene.fps.clamp(1, 120) as f32;
         let total = scene.duration();
-        let fade = if scene.fade > 0.0 { ease_fn("smooth", (t / scene.fade).min((total - t) / scene.fade).clamp(0.0, 1.0)) } else { 1.0 };
-        g.post2 = [fx.exposure, fade, (t * fps).round(), ss as f32];
-        self.queue.write_buffer(&self.ubuf, 0, bytemuck::bytes_of(&g));
+        for i in 0..k {
+            let off = if k > 1 { (i as f32 + 0.5) / k as f32 - 0.5 } else { 0.0 };
+            let tk = (t + off * shutter / fps).clamp(0.0, total);
+            let (mut g, slots, bg_key) = self.globals(scene, tk, t, w, h, ss);
+            g.fx = if k > 1 { [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5, 1.0 / k as f32, (80.0 / k as f32).max(16.0)] } else { [0.0, 0.0, 1.0, 80.0] };
+            self.queue.write_buffer(&self.ubuf, 0, bytemuck::bytes_of(&g));
+            let tg = self.targets.as_ref().unwrap();
+            let view_of = |k: Option<&String>| k.and_then(|k| self.media.get(k)).map(|m| &m.view).unwrap_or(&self.dummy);
+            let sv = |i: usize| view_of(slots.get(i).and_then(|s| s.as_ref()));
+            let d = &self.dummy;
+            let groups = [
+                self.bind([sv(0), sv(1), sv(2), sv(3), view_of(bg_key.as_ref())]),
+                self.bind([&tg.hdr.1, d, d, d, d]),
+                self.bind([&tg.dof.1, d, d, d, d]),
+            ];
+            let mut enc = self.device.create_command_encoder(&Default::default());
+            for (p, (out, clear)) in [(0, (&tg.hdr.1, true)), (1, (&tg.dof.1, true)), (6, (&tg.accum.1, i == 0))] {
+                let mut rp = begin(&mut enc, out, clear);
+                rp.set_pipeline(&self.pipes[p]);
+                rp.set_bind_group(0, &groups[p.min(2)], &[]);
+                rp.draw(0..3, 0..1);
+            }
+            self.queue.submit([enc.finish()]);
+        }
 
-        // overlays
+        // overlays, at the frame's own time
+        let (si, local) = scene.locate(t);
+        let shot = &scene.shots[si];
+        let dur = shot.duration.max(0.1);
+        let fade = if scene.fade > 0.0 { ease_fn("smooth", (t / scene.fade).min((total - t) / scene.fade).clamp(0.0, 1.0)) } else { 1.0 };
         let mut draws = vec![];
         for o in &shot.overlays {
             let end = o.end.unwrap_or(dur);
@@ -485,24 +523,18 @@ impl Renderer {
         }
 
         let tg = self.targets.as_ref().unwrap();
-        let view_of = |k: Option<&String>| k.and_then(|k| self.media.get(k)).map(|m| &m.view).unwrap_or(&self.dummy);
-        let sv = |i: usize| view_of(slots.get(i).and_then(|s| s.as_ref()));
-        let bgv = view_of(bg_img.as_ref().map(|b| &b.0));
         let d = &self.dummy;
         let groups = [
-            self.bind([sv(0), sv(1), sv(2), sv(3), bgv]),
-            self.bind([&tg.hdr.1, d, d, d, d]),
-            self.bind([&tg.dof.1, d, d, d, d]),
+            self.bind([&tg.accum.1, d, d, d, d]),
             self.bind([&tg.bright.1, d, d, d, d]),
             self.bind([&tg.blur.1, d, d, d, d]),
-            self.bind([&tg.dof.1, &tg.bright.1, d, d, d]),
+            self.bind([&tg.accum.1, &tg.bright.1, d, d, d]),
         ];
-        let outs = [&tg.hdr.1, &tg.dof.1, &tg.bright.1, &tg.blur.1, &tg.bright.1, &tg.out_view];
         let mut enc = self.device.create_command_encoder(&Default::default());
-        for i in 0..6 {
-            let mut rp = begin(&mut enc, outs[i], true);
-            rp.set_pipeline(&self.pipes[i]);
-            rp.set_bind_group(0, &groups[i], &[]);
+        for (p, gi, out) in [(2, 0, &tg.bright.1), (3, 1, &tg.blur.1), (4, 2, &tg.bright.1), (5, 3, &tg.out_view)] {
+            let mut rp = begin(&mut enc, out, true);
+            rp.set_pipeline(&self.pipes[p]);
+            rp.set_bind_group(0, &groups[gi], &[]);
             rp.draw(0..3, 0..1);
         }
         if !draws.is_empty() {
@@ -515,6 +547,166 @@ impl Renderer {
         }
         self.queue.submit([enc.finish()]);
         Ok(())
+    }
+
+    /// Uniforms for scene time `tk`; `t_frame` picks the video frame of screen recordings.
+    fn globals(&mut self, scene: &Scene, tk: f32, t_frame: f32, w: u32, h: u32, ss: u32) -> (Globals, Vec<Option<String>>, Option<String>) {
+        let (si, local) = scene.locate(tk);
+        let shot = &scene.shots[si];
+        let dur = shot.duration.max(0.1);
+        let (u, ease) = (local / dur, shot.ease.as_str());
+        let fps = scene.fps.clamp(1, 120) as f32;
+        let frame_local = (t_frame - scene.shot_start(si)).max(0.0);
+        let bg = shot.background.as_ref().unwrap_or(&scene.background);
+        let fx = shot.effects.as_ref().unwrap_or(&scene.effects);
+        let cam = shot.camera.eval(u, ease, tk);
+        let (rw, rh) = ((w * ss) as f32, (h * ss) as f32);
+
+        let mut g: Globals = bytemuck::Zeroable::zeroed();
+        let mut slots: Vec<Option<String>> = vec![];
+        let mut low = f32::INFINITY;
+        let mut back = f32::INFINITY;
+        let mut hero = (Vec3::ZERO, -0.75, 1.0);
+        let n = shot.devices.len().min(4);
+        for (i, dev) in shot.devices.iter().take(4).enumerate() {
+            let st = dev.eval(u, ease, tk, i as f32);
+            let m = model(&dev.model);
+            let screen = dev.screen.as_deref().and_then(|p| self.ensure_media(p, (frame_local * fps) as i64, fps));
+            let (mut fx_, mut fy, mut slot) = (1.0, 1.0, -1.0);
+            if let Some((key, tw, th)) = screen {
+                let (a, sa) = (tw as f32 / th as f32, m.scr[0] / m.scr[1]);
+                fy = (a / sa).min(1.0);
+                fx_ = (sa / a).min(1.0);
+                slot = slots.len() as f32;
+                slots.push(Some(key));
+            }
+            let lin = scene::linear(scene::color(&dev.color));
+            g.devs[i] = DevU {
+                inv_rot: Mat4::from_quat(st.rot.inverse()).to_cols_array_2d(),
+                pos: [st.pos.x, st.pos.y, st.pos.z, st.scale],
+                half: [m.half[0], m.half[1], m.half[2], m.radius],
+                scr: m.scr,
+                uvp: [fx_, fy, st.scroll * (1.0 - fy), dev.brightness],
+                color: [lin[0], lin[1], lin[2], m.id],
+                misc: [m.edge, st.lid.to_radians(), slot, m.bound],
+            };
+            // ground, set and props from the shot's first frame so they do not jitter
+            let p0 = dev.position.at(0.0, ease);
+            let r = dev.rotation.at(0.0, ease);
+            let rot = Mat3::from_quat(Quat::from_euler(EulerRot::YXZ, r.y.to_radians(), r.x.to_radians(), r.z.to_radians()));
+            let s0 = dev.scale.at(0.0, ease);
+            let ext = |axis: Vec3| (0..3).map(|c| rot.col(c).dot(axis).abs() * m.extent[c]).sum::<f32>() * s0;
+            low = low.min(p0.y - ext(Vec3::Y));
+            back = back.min(p0.z - ext(Vec3::Z));
+            if i == 0 {
+                hero = (p0, p0.y - ext(Vec3::Y), m.extent[0].max(m.extent[1]) / 0.75 * s0);
+            }
+        }
+        if n == 0 {
+            low = -0.75;
+        }
+        let bg_img = bg.image.as_deref().and_then(|p| self.ensure_media(p, 0, fps));
+
+        let tan_x = cam.tan_y * w as f32 / h as f32;
+        g.cam_pos = [cam.pos.x, cam.pos.y, cam.pos.z, tk];
+        g.cam_right = [cam.right.x, cam.right.y, cam.right.z, tan_x];
+        g.cam_up = [cam.up.x, cam.up.y, cam.up.z, cam.tan_y];
+        // lens shift: tilt the image plane so the subject moves in frame, perspective unchanged
+        let [sx, sy] = shot.camera.shift;
+        let f = cam.fwd - sx * tan_x * cam.right - sy * cam.tan_y * cam.up;
+        g.cam_fwd = [f.x, f.y, f.z, n as f32];
+        g.res = [rw, rh, w as f32, h as f32];
+        let c0 = lin(bg.colors.first().map(String::as_str).unwrap_or("#111111"), 1.0);
+        let c1 = lin(bg.colors.get(1).or(bg.colors.first()).map(String::as_str).unwrap_or("#000000"), 1.0);
+        let kind = if bg_img.is_some() { 2.0 } else if bg.kind == "radial" { 1.0 } else { 0.0 };
+        g.bg_a = [c0[0], c0[1], c0[2], bg.angle.to_radians()];
+        g.bg_b = [c1[0], c1[1], c1[2], kind];
+        let gl = bg.glow.as_deref().map(|c| lin(c, 1.0)).unwrap_or([0.0; 3]);
+        g.glow = [gl[0], gl[1], gl[2], if bg.glow.is_some() { bg.glow_strength } else { 0.0 }];
+        g.glow_p = [bg.glow_pos[0], bg.glow_pos[1], bg.glow_size, 0.0];
+
+        let set_kind = match fx.set.as_str() {
+            "cyc" => 1.0,
+            "plinth" => 2.0,
+            "arch" => 3.0,
+            "blocks" => 4.0,
+            "orbs" => 5.0,
+            _ => 0.0,
+        };
+        let (hc, hbottom, hs) = hero;
+        let on_plinth = matches!(fx.set.as_str(), "plinth" | "arch" | "blocks");
+        let top = hbottom - fx.ground_gap;
+        let floor = if on_plinth { top - 0.95 * hs } else { low - fx.ground_gap };
+        let mid = shot.camera.eval(0.5, ease, 0.0);
+        let reach = [0.0, 1.0].iter().map(|&uu| { let p = shot.camera.eval(uu, ease, 0.0).pos; glam::Vec2::new(p.x, p.z).length() }).fold(0.0f32, f32::max);
+        let room = (reach + 3.0).max(8.0);
+        g.set0 = [set_kind, room, floor, (room * 0.22).clamp(1.5, 4.0)];
+
+        // lights
+        let lk = look(&fx.lighting);
+        let custom_dir = fx.lighting == "studio" || !["spotlight", "neon", "sunset", "daylight"].contains(&fx.lighting.as_str());
+        let kdir = Vec3::from(if custom_dir { fx.light } else { lk.dir }).normalize_or(Vec3::Y);
+        let (dist, cone) = if set_kind > 0.0 { (lk.dist * hs.max(1.0), lk.cone) } else { (40.0, [80.0, 60.0]) };
+        let kp = hc + kdir * dist;
+        let aim = (hc - kp).normalize_or(-Vec3::Y);
+        let set_lin = lin(fx.set_color.as_deref().unwrap_or(bg.colors.first().map(String::as_str).unwrap_or("#1a1a1d")), 1.0);
+        let prop_lin = match fx.prop_color.as_deref() {
+            Some(c) => lin(c, 1.0),
+            None => set_lin.map(|c| (c * 1.6 + 0.02).min(0.9)),
+        };
+        g.set_col = [set_lin[0], set_lin[1], set_lin[2], lk.soft];
+        g.prop_col = [prop_lin[0], prop_lin[1], prop_lin[2], hs];
+        g.anchor = [hc.x, hc.y, hc.z, top];
+        g.light = [-aim.x, -aim.y, -aim.z, 1.0];
+        let kc = lin(lk.key, 1.0);
+        g.key_pos = [kp.x, kp.y, kp.z, lk.key_i];
+        g.key_dir = [aim.x, aim.y, aim.z, cone[0].to_radians().cos()];
+        g.key_col = [kc[0], kc[1], kc[2], cone[1].to_radians().cos()];
+        let rl = lin(lk.rims[0].0, lk.rims[0].1);
+        let rr = lin(lk.rims[1].0, lk.rims[1].1);
+        g.rim_l = [rl[0], rl[1], rl[2], 0.0];
+        g.rim_r = [rr[0], rr[1], rr[2], 0.0];
+        let wash = match &bg.glow {
+            Some(c) if set_kind > 0.0 => lin(c, bg.glow_strength * 3.0),
+            _ => lin(lk.wash.0, lk.wash.1),
+        };
+        g.wash = [wash[0], wash[1], wash[2], dist * dist + 1.0];
+        let behind = Vec3::new(hc.x - mid.pos.x, 0.0, hc.z - mid.pos.z).normalize_or(-Vec3::Z);
+        let wp = hc + behind * (room * 0.55) + Vec3::Y * 0.4 * hs;
+        g.wash_pos = [wp.x, wp.y, wp.z, room * 0.35];
+        let fill = if set_kind > 0.0 { lin(lk.fill.0, lk.fill.1) } else { [0.0; 3] };
+        g.fill = [fill[0], fill[1], fill[2], fx.haze.unwrap_or(if set_kind > 0.0 { lk.haze } else { 0.0 })];
+        let (lift, gain, sat, con) = grade(&fx.grade);
+        g.grade0 = [lift[0], lift[1], lift[2], sat];
+        g.grade1 = [gain[0], gain[1], gain[2], con];
+
+        let (plane, on) = match fx.ground.as_str() {
+            "wall" => ([0.0, 0.0, 1.0, -(back - fx.ground_gap)], n > 0),
+            "none" => ([0.0, 1.0, 0.0, 0.0], false),
+            _ => ([0.0, 1.0, 0.0, -(low - fx.ground_gap)], n > 0),
+        };
+        g.plane = plane;
+        g.ground = [fx.shadow, fx.reflection, if on && set_kind == 0.0 { 1.0 } else { 0.0 }, fx.env];
+        let maxr = 0.014 * rh;
+        g.dof = [fx.focus.unwrap_or(cam.distance), fx.dof, maxr, if fx.dof > 0.0 { 1.0 } else { 0.0 }];
+        g.post = [fx.bloom, fx.bloom_threshold, fx.vignette, fx.grain];
+        let total = scene.duration();
+        let fade = if scene.fade > 0.0 { ease_fn("smooth", (t_frame / scene.fade).min((total - t_frame) / scene.fade).clamp(0.0, 1.0)) } else { 1.0 };
+        g.post2 = [fx.exposure, fade, (t_frame * fps).round(), ss as f32];
+
+        // transitions into each shot
+        let mut tr = [0.0f32; 3];
+        for i in 1..scene.shots.len() {
+            let d = (tk - scene.shot_start(i)).abs();
+            match scene.shots[i].transition.as_str() {
+                "blur" => tr[0] = tr[0].max(bump(d, 0.32) * maxr),
+                "flash" => tr[1] = tr[1].max(bump(d, 0.14) * 0.9),
+                "dip" => tr[2] = tr[2].max(bump(d, 0.3)),
+                _ => {}
+            }
+        }
+        g.trans = [tr[0], tr[1], tr[2], 1.0];
+        (g, slots, bg_img.map(|b| b.0))
     }
 
     fn make_sprite(&self, img: &image::RgbaImage) -> Sprite {

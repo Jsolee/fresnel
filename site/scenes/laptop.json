@@ -1,0 +1,85 @@
+{
+  "size": "1280x720",
+  "fps": 30,
+  "quality": 3,
+  "fade": 0.4,
+  "background": {
+    "colors": [
+      "#e3e7ed",
+      "#cfd5de"
+    ]
+  },
+  "effects": {
+    "set": "cyc",
+    "lighting": "daylight",
+    "set_color": "#e3e7ed",
+    "dof": 3,
+    "bloom": 0.05,
+    "vignette": 0.15,
+    "grain": 0.06,
+    "reflection": 0.08,
+    "ground_gap": 0,
+    "grade": "cool",
+    "motion_blur": 0.5
+  },
+  "shots": [
+    {
+      "duration": 5.5,
+      "ease": "smooth",
+      "camera": {
+        "yaw": [
+          -32,
+          -12
+        ],
+        "pitch": [
+          24,
+          13
+        ],
+        "distance": [
+          10.0,
+          8.2
+        ],
+        "target": [
+          0,
+          0.1,
+          0.25
+        ],
+        "shake": 0.3
+      },
+      "devices": [
+        {
+          "model": "macbook",
+          "color": "silver",
+          "screen": "/Users/jsolee/Movies/Plato/captures/bitllets-cat-1796161832544.png",
+          "lid": [
+            [
+              0,
+              0
+            ],
+            [
+              0.12,
+              0
+            ],
+            [
+              0.7,
+              110
+            ],
+            [
+              1,
+              110
+            ]
+          ]
+        }
+      ],
+      "overlays": [
+        {
+          "text": "Dins la teva web",
+          "y": 0.1,
+          "size": 52,
+          "color": "#111111",
+          "start": 3.0
+        }
+      ]
+    }
+  ]
+}

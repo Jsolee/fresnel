@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Plató · A film set for your app</title>
+  <meta name="description" content="Plató films your live app on 3D devices under studio light and renders the reel on your Mac. Claude directs it from a chat.">
+  <meta name="theme-color" content="#121211">
+  <meta property="og:title" content="Plató · A film set for your app">
+  <meta property="og:description" content="3D device mockups and promo videos of live apps, rendered on your Mac and directed from a chat.">
+  <meta property="og:image" content="/og.jpg">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/brand/symbol.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/Anton-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/styles.css?v=4">
+</head>
+<body>
+  <a class="skip" href="#main" data-ca="Salta al contingut">Skip to content</a>
+
+  <header class="nav">
+    <a class="nav-mark" href="#top" aria-label="Plató, home"><img src="/brand/wordmark.svg" alt="Plató" width="96" height="41"></a>
+    <nav aria-label="Main">
+      <a href="#showcase" data-ca="Aparador">Showcase</a>
+      <a href="#how" data-ca="Com funciona">How it works</a>
+      <a href="#sets" data-ca="Platós">Sets</a>
+      <a href="#install" data-ca="Instal·la">Install</a>
+    </nav>
+    <div class="nav-end">
+      <button class="lang" type="button" aria-label="Català" data-ca-label="English">CA</button>
+      <a class="btn btn-primary" href="#install" data-ca="Aconsegueix Plató">Get Plató</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top" aria-label="Plató">
+      <div class="hero-stage">
+        <canvas class="hero-canvas" aria-hidden="true"></canvas>
+        <img class="hero-still" src="/media/orbit/38.jpg" alt="A phone showing bitllets.cat on a pedestal under a spotlight, rendered by Plató">
+        <div class="hero-copy">
+          <h1 class="display"><span data-ca="Un plató per">A film set</span><br><span data-ca="a la teva app">for your app</span></h1>
+          <p class="lede" data-ca="Plató filma la teva app en directe en dispositius 3D, amb llum d'estudi, i en renderitza el vídeo al teu Mac. Claude el dirigeix des d'un xat.">Plató films your live app on 3D devices under studio light and renders the reel on your Mac. Claude directs it from a chat.</p>
+          <div class="cta">
+            <a class="btn btn-primary btn-lg" href="#install" data-ca="Aconsegueix Plató">Get Plató</a>
+            <a class="btn btn-ghost btn-lg" href="#showcase" data-ca="Mira un reel">Watch a reel</a>
+          </div>
+        </div>
+        <div class="timeline" aria-hidden="true"><span class="playhead"></span></div>
+      </div>
+    </section>
+
+    <section class="section" id="showcase" aria-labelledby="showcase-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="showcase-title" data-ca="Reels fets amb Plató">Reels made with Plató</h2>
+          <p data-ca="Cada fotograma d'aquesta pàgina l'ha renderitzat Plató, amb captures i gravacions reals de bitllets.cat.">Every frame on this page was rendered by Plató, from real captures and recordings of <span translate="no">bitllets.cat</span>.</p>
+          <button class="btn btn-ghost pause" type="button" aria-pressed="false" data-ca="Atura els vídeos" data-ca-alt="Reprèn els vídeos" data-en-alt="Play videos">Pause videos</button>
+        </div>
+        <div class="reels">
+          <figure class="reel tall">
+            <video src="/media/reel.mp4" poster="/media/reel-poster.jpg" muted loop playsinline preload="metadata" aria-label="Launch reel for bitllets.cat"></video>
+            <figcaption><strong translate="no">bitllets.cat</strong> <span data-ca="Reel de llançament, 4 preses, 12 s">launch reel, 4 shots, 12 s</span></figcaption>
+          </figure>
+          <figure class="reel tall">
+            <video src="/media/spin.mp4" poster="/media/spin-poster.jpg" muted loop playsinline preload="metadata" aria-label="Phone spinning from its back to the screen on a neon arch set"></video>
+            <figcaption data-ca="Gir sobre l'arc, llum neó">Spin on the arch, neon light</figcaption>
+          </figure>
+          <figure class="reel post">
+            <video src="/media/duo.mp4" poster="/media/duo-poster.jpg" muted loop playsinline preload="metadata" aria-label="Two phones floating among orange spheres"></video>
+            <figcaption data-ca="Dos mòbils entre esferes, posta de sol">Two phones among orbs, sunset light</figcaption>
+          </figure>
+          <figure class="reel wide">
+            <video src="/media/laptop.mp4" poster="/media/laptop-poster.jpg" muted loop playsinline preload="metadata" aria-label="MacBook opening on a seamless white studio"></video>
+            <figcaption data-ca="El MacBook s'obre al ciclorama">MacBook opening on the cyc</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="how-title" data-ca="De l'app en directe al reel acabat">From live app to finished reel</h2>
+        </div>
+        <ol class="steps">
+          <li class="step">
+            <div class="step-text">
+              <h3><span class="step-n">1</span> <span data-ca="Captura">Capture</span></h3>
+              <p data-ca="Plató obre l'app en un navegador real, espera que carregui i la grava en ús: scroll, tocs i text. Les pantalles de mòbil surten a mida d'iPhone 17 Pro, amb la barra d'estat d'iOS.">Plató opens your app in a real browser, waits for it to load and records it in use: scrolls, taps and typing. Phone screens come out at iPhone 17 Pro size, with an iOS status bar.</p>
+            </div>
+            <img class="step-media capture" src="/media/capture.jpg" alt="The bitllets.cat home page captured at iPhone size with an iOS status bar" loading="lazy" width="402" height="874">
+          </li>
+          <li class="step">
+            <div class="step-text">
+              <h3><span class="step-n">2</span> <span data-ca="Dirigeix">Direct</span></h3>
+              <p data-ca="Demana el vídeo a Claude. Llegeix la guia, tria un plató i un moviment de càmera, i revisa imatges fixes abans de renderitzar.">Ask Claude for the video. It reads the guide, picks a set and a camera move, and checks stills before it renders.</p>
+            </div>
+            <div class="chat" role="group" aria-label="Example session in Claude">
+              <p class="msg me" data-ca="Fes un reel d'Instagram de bitllets.cat: ensenya el configurador de marca en ús i acaba amb el logo.">Make an Instagram reel of bitllets.cat: show the brand configurator in use and end on the logo.</p>
+              <ul class="calls">
+                <li><code>guide</code></li>
+                <li><code>capture_url</code> <span translate="no">bitllets.cat</span> · phone</li>
+                <li><code>record_url</code> <span data-ca="6 tocs, 5,7 s">6 taps, 5.7 s</span></li>
+                <li><code>list_templates</code> → promo_reel</li>
+                <li><code>render_image</code> × 4</li>
+                <li><code>render_video</code> → <code>render_status</code></li>
+              </ul>
+              <p class="msg them" data-ca="Fet. Quatre preses: el ganxo sota el focus, el configurador amb llum de dia, el motor entre esferes i la targeta final.">Done. Four shots: the hook under a spotlight, the configurator in daylight, the engine among orbs, and the end card.</p>
+            </div>
+          </li>
+          <li class="step">
+            <div class="step-text">
+              <h3><span class="step-n">3</span> <span data-ca="Renderitza">Render</span></h3>
+              <p data-ca="Tot es renderitza al teu Mac amb Metal: 8 mostres per fotograma per al desenfocament de moviment i vores netes. Un reel de 12 s a 1080 × 1920 tarda un minut.">Everything renders on your Mac with Metal: 8 samples a frame for motion blur and clean edges. A 12 s reel at 1080 × 1920 takes about a minute.</p>
+            </div>
+            <img class="step-media sheet" src="/media/contact.jpg" alt="Six frames from the bitllets.cat reel" loading="lazy" width="1528" height="440">
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section sets" id="sets" aria-labelledby="sets-title">
+      <div class="wrap sets-grid">
+        <div class="sets-text">
+          <h2 id="sets-title" data-ca="Tria un plató, la llum ve amb ell">Pick a set, the light comes with it</h2>
+          <p data-ca="Cada plató és un estudi 3D de veritat: un terra que puja en corba fins a la paret, atrezzo i llums que hi cauen amb ombres suaus.">Each set is a real 3D studio: a floor that sweeps up into the wall, props, and lights that fall on them with soft shadows.</p>
+          <div class="set-buttons" role="group" aria-label="Sets">
+            <button type="button" data-set="plinth" aria-pressed="true" data-ca="Pedestal">Plinth</button>
+            <button type="button" data-set="cyc" aria-pressed="false" data-ca="Ciclorama">Cyc</button>
+            <button type="button" data-set="arch" aria-pressed="false" data-ca="Arc">Arch</button>
+            <button type="button" data-set="orbs" aria-pressed="false" data-ca="Esferes">Orbs</button>
+            <button type="button" data-set="void" aria-pressed="false" data-ca="Buit">Void</button>
+          </div>
+          <p class="set-caption" aria-live="polite"></p>
+        </div>
+        <img class="set-image" src="/media/set_plinth.jpg" alt="" width="1200" height="1200">
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="devices-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="devices-title" data-ca="Quatre dispositius, dibuixats pel renderitzador">Four devices, drawn by the renderer</h2>
+          <p data-ca="Sense models 3D: cada dispositiu és geometria calculada al moment, amb vores perfectes a qualsevol mida.">No 3D models: each device is geometry computed on the fly, with perfect edges at any size.</p>
+        </div>
+        <ul class="devices">
+          <li><img src="/media/dev_iphone.jpg" alt="" loading="lazy" width="1000" height="1000"><span>iPhone 17 Pro</span></li>
+          <li><img src="/media/dev_android.jpg" alt="" loading="lazy" width="1000" height="1000"><span>Pixel</span></li>
+          <li><img src="/media/dev_ipad.jpg" alt="" loading="lazy" width="1000" height="1000"><span>iPad Pro</span></li>
+          <li><img src="/media/dev_macbook.jpg" alt="" loading="lazy" width="1000" height="1000"><span data-ca="MacBook Pro, amb la tapa animada">MacBook Pro, with an animated lid</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="specs-title">
+      <div class="wrap specs-wrap">
+        <h2 id="specs-title" data-ca="Al teu Mac, sense pujar res">On your Mac, nothing uploaded</h2>
+        <dl class="specs">
+          <div><dt>55 ms</dt><dd data-ca="per fotograma a 1080 × 1920 amb supersampling 2×, en un M4">a frame at 1080 × 1920 with 2× supersampling, on an M4</dd></div>
+          <div><dt>8</dt><dd data-ca="mostres per fotograma en qualitat cinema: desenfocament de moviment i bokeh suau">samples a frame in cinematic quality: motion blur and smooth bokeh</dd></div>
+          <div><dt>9</dt><dd data-ca="eines MCP perquè Claude capturi, dirigeixi i renderitzi">MCP tools for Claude to capture, direct and render</dd></div>
+          <div><dt>0</dt><dd data-ca="marques d'aigua">watermarks</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="section install" id="install" aria-labelledby="install-title">
+      <div class="wrap install-grid">
+        <div>
+          <h2 id="install-title" data-ca="Aconsegueix Plató">Get Plató</h2>
+          <p data-ca="Necessita un Mac amb Apple Silicon, Rust, ffmpeg i Google Chrome. Compila l'app, la instal·la a Aplicacions i la connecta a Claude.">Needs an Apple Silicon Mac, Rust, ffmpeg and Google Chrome. Build the app, install it in Applications and connect it to Claude.</p>
+          <a class="btn btn-primary btn-lg" href="https://github.com/Jsolee/plato" data-ca="Veure a GitHub">View on GitHub</a>
+        </div>
+        <div class="code" role="group" aria-label="Install commands">
+          <pre><code>git clone https://github.com/Jsolee/plato
+cd plato &amp;&amp; ./bundle.sh --install
+claude mcp add --scope user plato -- \
+  "/Applications/Plató.app/Contents/MacOS/plato" mcp</code></pre>
+          <button class="btn btn-ghost copy" type="button" data-ca="Copia" data-ca-alt="Copiat" data-en-alt="Copied">Copy</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-row">
+      <img src="/brand/wordmark.svg" alt="Plató" width="80" height="34">
+      <p data-ca="Un plató per a la teva app, dirigit des d'un xat">A film set for your app, directed from a chat</p>
+      <a href="https://github.com/Jsolee/plato">GitHub</a>
+    </div>
+  </footer>
+
+  <script src="/app.js?v=3" defer></script>
+</body>
+</html>

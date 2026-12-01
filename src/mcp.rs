@@ -8,6 +8,7 @@ use image::RgbaImage;
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 pub const GUIDE: &str = include_str!("../GUIDE.md");
 
@@ -35,8 +36,10 @@ fn tools() -> Value {
           "inputSchema": { "type": "object", "properties": { "seconds": { "type": "number", "default": 0 } } } },
         { "name": "render_image", "description": "Render one frame of a scene to PNG and return it so you can check the look. Use it to iterate before rendering video.",
           "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "time": { "type": "number", "description": "Seconds into the scene (default: middle)" }, "output": { "type": "string" } } } },
-        { "name": "render_video", "description": "Render the scene to an Instagram-ready H.264 mp4. Returns the path and a contact sheet of 6 frames. draft=true renders fast (30 fps, no supersampling).",
+        { "name": "render_video", "description": "Render the scene to an Instagram-ready H.264 mp4 on a background thread. Short renders come back in this call; longer ones return a job id for render_status. draft=true renders fast (30 fps, one sample, no motion blur).",
           "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "output": { "type": "string" }, "draft": { "type": "boolean", "default": false } } } },
+        { "name": "render_status", "description": "Wait for a render_video job (up to ~45 s per call). Returns the mp4 path and a contact sheet when done, or the progress so far.",
+          "inputSchema": { "type": "object", "required": ["job"], "properties": { "job": { "type": "integer" } } } },
         { "name": "open_in_app", "description": "Open the scene in the Plató Mac app for manual fine-tuning (live preview, timeline, export). The app follows later edits made through this server.",
           "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop } } }
     ])
@@ -94,8 +97,12 @@ fn warnings(r: &mut Renderer) -> Vec<Value> {
     r.errors.drain(..).map(|e| text(format!("warning: {e}"))).collect()
 }
 
+/// A video render running on its own thread: progress 0..1, then the result.
+type Job = Arc<Mutex<(f32, Option<Result<Vec<Value>, String>>)>>;
+
 struct Server {
     renderer: Option<Renderer>,
+    jobs: Vec<Job>,
 }
 
 impl Server {
@@ -106,6 +113,26 @@ impl Server {
         let r = self.renderer.as_mut().unwrap();
         r.clear_cache();
         Ok(r)
+    }
+
+    /// Wait up to `secs` for job `id`; returns its result, or one text line with its progress.
+    fn status(&mut self, id: usize, secs: f32, progress: &mut dyn FnMut(f32)) -> Result<Vec<Value>, String> {
+        let job = self.jobs.get(id).ok_or("unknown job")?.clone();
+        let t0 = std::time::Instant::now();
+        loop {
+            let (p, done) = {
+                let g = job.lock().unwrap();
+                (g.0, g.1.clone())
+            };
+            if let Some(r) = done {
+                return r;
+            }
+            progress(p);
+            if t0.elapsed().as_secs_f32() > secs {
+                return Ok(vec![text(format!("Job {id}: {:.0}% rendered. Call render_status again.", p * 100.0))]);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
     }
 
     fn call(&mut self, name: &str, args: &Value, progress: &mut dyn FnMut(f32)) -> Result<Vec<Value>, String> {
@@ -147,12 +174,35 @@ impl Server {
                     sc.quality = 1;
                 }
                 let out = output(args, "mp4");
-                let r = self.gpu()?;
-                let sheet = export::render_video(r, &sc, &out, progress)?;
-                let _ = std::fs::write(out.with_extension("json"), serde_json::to_string_pretty(&sc).unwrap_or_default());
-                let mut c = vec![text(format!("{} ({:.1}s, {}x{} @ {} fps)", out.display(), sc.duration(), sc.dims().0, sc.dims().1, sc.fps)), image_content(&sheet, 1400)];
-                c.extend(warnings(r));
-                Ok(c)
+                let job: Job = Arc::new(Mutex::new((0.0, None)));
+                let (j, sc2, out2) = (job.clone(), sc.clone(), out.clone());
+                std::thread::spawn(move || {
+                    let res = (|| -> Result<Vec<Value>, String> {
+                        let mut r = Renderer::headless()?;
+                        let jj = j.clone();
+                        let sheet = export::render_video(&mut r, &sc2, &out2, &mut |p| jj.lock().unwrap().0 = p)?;
+                        let _ = std::fs::write(out2.with_extension("json"), serde_json::to_string_pretty(&sc2).unwrap_or_default());
+                        let mut c = vec![text(format!("{} ({:.1}s, {}x{} @ {} fps)", out2.display(), sc2.duration(), sc2.dims().0, sc2.dims().1, sc2.fps)), image_content(&sheet, 1400)];
+                        c.extend(warnings(&mut r));
+                        Ok(c)
+                    })();
+                    j.lock().unwrap().1 = Some(res);
+                });
+                self.jobs.push(job);
+                let (ss, k, _) = export::sampling(&sc, true);
+                let est = sc.duration() * sc.fps as f32 * k as f32 * (ss * ss) as f32 * 0.02 + 2.0;
+                let id = self.jobs.len() - 1;
+                // wait a little: short renders come back in one call
+                self.status(id, 40.0, progress).map(|mut c| {
+                    if c.len() == 1 {
+                        c[0] = text(format!("Rendering {} (about {:.0} s). Call render_status with job {id} to wait for it.", out.display(), est));
+                    }
+                    c
+                })
+            }
+            "render_status" => {
+                let id = args["job"].as_u64().ok_or("job is required")? as usize;
+                self.status(id, 45.0, progress)
             }
             "open_in_app" => {
                 parse_scene(args)?;
@@ -200,7 +250,7 @@ fn send(out: &mut impl Write, v: &Value) {
 pub fn serve() {
     let stdin = std::io::stdin();
     let mut out = std::io::stdout();
-    let mut srv = Server { renderer: None };
+    let mut srv = Server { renderer: None, jobs: vec![] };
     for line in stdin.lock().lines() {
         let Ok(line) = line else { break };
         let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };

@@ -12,7 +12,7 @@ Plató renders premium 3D device mockups (iPhone 17 Pro, Pixel, iPad Pro, MacBoo
    - `capture_simulator` grabs the booted iOS Simulator for native apps.
 2. **Pick a template** with `list_templates` and replace every `screen` placeholder with capture paths (absolute, `~/…`, or a bare file name from `~/Movies/Plato/captures`).
 3. **Preview stills** with `render_image` at 2–3 key times (start, middle, end of the key shot). Look at them critically, adjust, repeat.
-4. **Render** with `render_video` (`draft: true` first for a quick motion check). Videos land in `~/Movies/Plato/renders`, with the scene JSON saved next to them.
+4. **Render** with `render_video` (`draft: true` first for a quick motion check). A cinematic render takes about 1 minute per 15 s of 9:16 video: if it does not finish within the call you get a job id, then call `render_status` until it returns the mp4. Videos land in `~/Movies/Plato/renders`, with the scene JSON saved next to them.
 5. `open_in_app` opens the scene in the Mac editor for hand tweaks.
 
 ## Scene
@@ -20,8 +20,8 @@ Plató renders premium 3D device mockups (iPhone 17 Pro, Pixel, iPad Pro, MacBoo
 ```jsonc
 {
   "size": "story",          // story 1080x1920 (Reels/Stories) | post 1080x1350 | square | landscape 1920x1080 | 4k | "WxH"
-  "fps": 60,                // 30 or 60
-  "quality": 2,             // supersampling: 2 = crisp final, 1 = fast
+  "fps": 30,                // 30 (film look, with motion blur) or 60
+  "quality": 3,             // 3 cinematic: 8 samples per frame, motion blur, clean edges · 2 sharp (2x supersampling) · 1 draft
   "fade": 0.4,              // fade from/to black at start and end (s)
   "audio": "~/Music/track.mp3", // optional music, faded out at the end
   "background": { ... },
@@ -41,8 +41,18 @@ Plató renders premium 3D device mockups (iPhone 17 Pro, Pixel, iPad Pro, MacBoo
 | `image` | none | photo backdrop (cover-fit); combine with `dof` to blur it |
 
 ### effects
+
+**The set is the biggest choice.** `void` keeps the flat backdrop from `background` with an invisible shadow catcher. Every other set is a real 3D studio the lights fall on: a floor that sweeps into a round wall (a cyclorama), plus props.
+
 | field | default | notes |
 |---|---|---|
+| `set` | `void` | `void`, `cyc` (seamless studio), `plinth` (round pedestal under the first device), `arch` (pedestal and an arch panel behind), `blocks` (stepped blocks), `orbs` (spheres around) |
+| `set_color` | first background color | wall and floor color |
+| `prop_color` | lighter set color | pedestal, arch, blocks, orbs |
+| `lighting` | `studio` | `studio` (soft key, white rims) · `spotlight` (one hard pool of light from above, visible beam, dark) · `neon` (pink and blue rims, violet wall) · `sunset` (low warm key, blue fill) · `daylight` (bright, airy, soft shadows) |
+| `haze` | per lighting | 0–1 atmosphere that makes the key's beam visible |
+| `grade` | `neutral` | `warm`, `cool`, `teal-orange`, `mono`, `punch`, `matte`. The app's screen is never graded |
+| `motion_blur` | 0.5 | shutter as a fraction of the frame (0.5 = 180°). Video only, with quality 3 |
 | `dof` | 0 | depth of field aperture. 3 subtle, 5 cinematic, 9 strong. Background blurs too |
 | `focus` | camera distance | focus distance |
 | `bloom` / `bloom_threshold` | 0.15 / 0.8 | glow on bright pixels |
@@ -52,7 +62,7 @@ Plató renders premium 3D device mockups (iPhone 17 Pro, Pixel, iPad Pro, MacBoo
 | `ground_gap` | 0.35 | gap under devices. 0 = resting on the floor (laptops) |
 | `shadow` | 0.6 | ground shadow opacity |
 | `reflection` | 0 | glossy mirror floor 0..1 (0.15–0.3 looks premium on dark scenes) |
-| `light` | `[-0.5,0.8,0.6]` | key light direction (top-front-left) |
+| `light` | `[-0.5,0.8,0.6]` | key light direction for `studio` (top-front-left) |
 | `env` / `exposure` | 1 / 1 | studio light intensity / overall exposure |
 
 ### shot
@@ -64,7 +74,8 @@ Plató renders premium 3D device mockups (iPhone 17 Pro, Pixel, iPad Pro, MacBoo
   "devices": [ ... ],        // up to 4
   "overlays": [ ... ],
   "background": { ... },     // optional, replaces the scene background for this shot
-  "effects": { ... }         // optional, replaces the scene effects for this shot
+  "effects": { ... },        // optional, replaces ALL scene effects for this shot (give the full set)
+  "transition": "cut"        // how this shot enters: cut | blur (focus pull) | flash (white) | dip (black)
 }
 ```
 
@@ -77,6 +88,9 @@ Orbits `target`. Units: an iPhone is 1.5 tall and 0.72 wide; a MacBook is 3.1 wi
 - `distance`: 4.2–5 frames one phone in 9:16; 5–6 for two phones; 7–9 for a MacBook.
 - `target`: `[0, 0.12, 0]` lowers the device in frame, leaving room for a headline on top.
 - `fov` 20–35 (lower = flatter telephoto look).
+- `shift` `[x, y]`: lens shift in frame units. `[0.4, 0]` moves the device right, `[0, -0.15]` moves it down to leave room for a headline, without changing perspective.
+- `shake` 0–1: handheld drift. 0.3–0.5 makes a move feel shot by a person.
+- With a set, keep the first device low enough that its pedestal shows: `target` y around 0 to -0.1 for `plinth`, `arch` and `blocks`.
 
 ### device
 | field | default | notes |
@@ -113,6 +127,8 @@ Orbits `target`. Units: an iPhone is 1.5 tall and 0.72 wide; a MacBook is 3.1 wi
 - **Length.** 6–15 s. Shots of 2–4 s. Open with the strongest visual in the first second (hook). End with a 2–3 s card: logo + URL + call to action (a shot with `"devices": []`).
 - **Motion.** Always move a little: a camera drift of 10–40° of yaw or a 10% push-in per shot, `float` 0.5–1 on phones. `smooth` for elegant, `expo` for punchy, `spring` for playful. Alternate direction between consecutive shots so cuts feel intentional.
 - **Composition.** One hero device per shot, or two at different depths (z ±0.4) for parallax. A 15–30° yaw reads as 3D; 0° reads as flat. Show the back (yaw 180 → 360 spin) once at most.
+- **Sets and light.** Pick by mood: `plinth` + `spotlight` on a near-black set for a launch hero; `cyc` + `daylight` on a warm off-white set for an editorial, airy look; `arch` + `neon` for nightlife and entertainment; `orbs` + `sunset` on a peach set for something playful; `blocks` + `studio` for tools and SaaS. Set `background.glow` to tint the wall with the app's accent color.
+- **Between shots.** Use `blur` for calm cuts, `flash` on a beat or a reveal, `dip` before the end card. Change set and lighting between shots of a reel only when each shot has its own `effects`.
 - **Color.** Build the palette from the app: background close to the app's dark or light base, `glow` in the brand accent at 0.12–0.25, device finish that contrasts (black device on light scenes, silver/white on dark). Dark scene + `reflection` 0.2 + `dof` 5 = premium launch look. Light warm scene + soft `shadow` 0.45 = editorial look.
 - **Text.** At most 6 words per line, 1–2 lines, weight 700–800, size 64–90 for headlines, 36–44 for support lines. Use the app's language. One message per shot.
 - **Showing the app.** Hero = the most recognizable screen. Feature shots = `record_url` recordings or tall captures with `scroll`. Tap a real button in `steps` to reach the screen that sells the value (checkout, ticket, result).

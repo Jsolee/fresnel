@@ -1,0 +1,114 @@
+{
+  "size": "864x1080",
+  "fps": 30,
+  "quality": 3,
+  "fade": 0.3,
+  "background": {
+    "colors": [
+      "#efcfb6",
+      "#e2b496"
+    ]
+  },
+  "effects": {
+    "set": "orbs",
+    "lighting": "sunset",
+    "set_color": "#efcfb6",
+    "prop_color": "#ff7a45",
+    "dof": 4,
+    "bloom": 0.15,
+    "vignette": 0.25,
+    "grain": 0.08,
+    "reflection": 0.15,
+    "ground_gap": 0.45,
+    "grade": "warm",
+    "motion_blur": 0.5
+  },
+  "shots": [
+    {
+      "duration": 5,
+      "ease": "smooth",
+      "camera": {
+        "yaw": [
+          -12,
+          10
+        ],
+        "pitch": [
+          7,
+          3
+        ],
+        "distance": [
+          6.0,
+          5.4
+        ],
+        "target": [
+          0,
+          0.0,
+          0
+        ],
+        "shake": 0.3
+      },
+      "devices": [
+        {
+          "model": "iphone",
+          "color": "white",
+          "screen": "/Users/jsolee/Movies/Plato/captures/bitllets-cat-1796161712023.png",
+          "position": [
+            [
+              -0.5,
+              -0.05,
+              0
+            ],
+            [
+              -0.46,
+              0,
+              0
+            ]
+          ],
+          "rotation": [
+            [
+              0,
+              22,
+              -6
+            ],
+            [
+              0,
+              14,
+              -4
+            ]
+          ],
+          "float": 0.8
+        },
+        {
+          "model": "iphone",
+          "color": "white",
+          "screen": "/Users/jsolee/Movies/Plato/captures/bitllets-cat-1796163500294.png",
+          "position": [
+            [
+              0.55,
+              0.1,
+              -0.6
+            ],
+            [
+              0.5,
+              0.05,
+              -0.6
+            ]
+          ],
+          "rotation": [
+            [
+              0,
+              -18,
+              5
+            ],
+            [
+              0,
+              -10,
+              3
+            ]
+          ],
+          "float": 0.8
+        }
+      ]
+    }
+  ]
+}

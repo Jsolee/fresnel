@@ -1,23 +1,24 @@
 {
   "size": "story",
-  "fps": 60,
-  "quality": 2,
+  "fps": 30,
+  "quality": 3,
   "fade": 0.3,
-  "background": { "colors": ["#101116", "#020203"], "kind": "radial", "glow": "#ff7a2f", "glow_pos": [0.5, 0.52], "glow_size": 0.4, "glow_strength": 0.2 },
-  "effects": { "dof": 5, "shadow": 0.7, "reflection": 0.25, "ground_gap": 0.3, "vignette": 0.35, "grain": 0.12, "bloom": 0.2 },
+  "background": { "colors": ["#140f1c", "#07050a"] },
+  "effects": { "set": "arch", "lighting": "neon", "set_color": "#140f1c", "prop_color": "#2a1d3a", "dof": 5, "bloom": 0.22, "vignette": 0.35, "grain": 0.08, "reflection": 0.15, "ground_gap": 0.28, "grade": "punch", "motion_blur": 0.6 },
   "shots": [
     {
       "duration": 3.2,
       "ease": "expo",
-      "camera": { "pitch": [2, 5], "distance": [5.4, 4.7], "target": [0, 0.14, 0] },
+      "camera": { "pitch": [4, 7], "distance": [6.4, 5.6], "target": [0, -0.1, 0], "shake": 0.4 },
       "devices": [{ "model": "iphone", "color": "orange", "screen": "CAPTURE_PHONE", "rotation": [[0, 180, -10], [0, 360, 0]] }]
     },
     {
       "duration": 2.8,
       "ease": "smooth",
-      "camera": { "yaw": [0, -12], "pitch": [5, 6], "distance": [4.7, 4.5], "target": [0, 0.14, 0] },
+      "transition": "flash",
+      "camera": { "yaw": [0, -12], "pitch": [6, 7], "distance": [5.4, 5.1], "target": [0, -0.05, 0], "shake": 0.4 },
       "devices": [{ "model": "iphone", "color": "orange", "screen": "CAPTURE_PHONE", "float": 1 }],
-      "overlays": [{ "text": "Now available", "y": 0.1, "size": 86, "weight": 800, "anim": "pop", "start": 0.1 }]
+      "overlays": [{ "text": "Now available", "y": 0.09, "size": 86, "weight": 800, "anim": "pop", "start": 0.1 }]
     }
   ]
 }

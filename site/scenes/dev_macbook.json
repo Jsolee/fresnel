@@ -1,0 +1,4 @@
+{"size":"1000x1000","quality":3,"background":{"colors":["#121211","#121211"]},
+ "effects":{"set":"void","lighting":"studio","dof":2,"bloom":0.12,"vignette":0,"grain":0,"shadow":0.8,"ground_gap":0.15},
+ "shots":[{"duration":1,"camera":{"yaw":-28,"pitch":18,"distance":9.4,"target":[0,0.1,0.25],"fov":28},
+   "devices":[{"model":"macbook","color":"silver","screen":"/Users/jsolee/Movies/Plato/captures/bitllets-cat-1796161832544.png","rotation":[0,0,0]}]}]}

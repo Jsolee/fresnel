@@ -83,7 +83,7 @@ pub struct Scene {
     /// story | post | square | landscape | 4k | "WxH"
     pub size: String,
     pub fps: u32,
-    /// Supersampling factor for export (1 or 2).
+    /// 1 draft · 2 high (2x supersampling) · 3 cinematic (8 temporal samples: motion blur and clean edges)
     pub quality: u32,
     pub background: Background,
     pub effects: Effects,
@@ -99,7 +99,7 @@ impl Default for Scene {
         Self {
             size: "story".into(),
             fps: 60,
-            quality: 2,
+            quality: 3,
             background: Background::default(),
             effects: Effects::default(),
             shots: vec![Shot::default()],
@@ -122,6 +122,8 @@ pub struct Shot {
     pub background: Option<Background>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub effects: Option<Effects>,
+    /// How this shot enters: cut | blur | flash | dip
+    pub transition: String,
 }
 
 impl Default for Shot {
@@ -134,6 +136,7 @@ impl Default for Shot {
             overlays: vec![],
             background: None,
             effects: None,
+            transition: "cut".into(),
         }
     }
 }
@@ -147,6 +150,10 @@ pub struct Camera {
     pub fov: Track,
     pub roll: Track,
     pub target: V3,
+    /// Handheld drift (0 = locked off, 1 = gentle).
+    pub shake: f32,
+    /// Lens shift in frame units (-1..1): moves the subject in frame without changing perspective.
+    pub shift: [f32; 2],
 }
 
 impl Default for Camera {
@@ -158,6 +165,8 @@ impl Default for Camera {
             fov: Track::Const(30.0),
             roll: Track::Const(0.0),
             target: V3::Const([0.0; 3]),
+            shake: 0.0,
+            shift: [0.0, 0.0],
         }
     }
 }
@@ -312,6 +321,20 @@ pub struct Effects {
     /// Studio light intensity.
     pub env: f32,
     pub exposure: f32,
+    /// void (flat backdrop) | cyc | plinth | arch | blocks | orbs
+    pub set: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub set_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prop_color: Option<String>,
+    /// studio | spotlight | neon | sunset | daylight
+    pub lighting: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub haze: Option<f32>,
+    /// Shutter as a fraction of the frame (0.5 = 180 degrees). Video only.
+    pub motion_blur: f32,
+    /// neutral | warm | cool | teal-orange | mono | punch | matte
+    pub grade: String,
 }
 
 impl Default for Effects {
@@ -330,6 +353,13 @@ impl Default for Effects {
             light: [-0.5, 0.8, 0.6],
             env: 1.0,
             exposure: 1.0,
+            set: "void".into(),
+            set_color: None,
+            prop_color: None,
+            lighting: "studio".into(),
+            haze: None,
+            motion_blur: 0.5,
+            grade: "neutral".into(),
         }
     }
 }
@@ -381,13 +411,15 @@ pub struct CamState {
 }
 
 impl Camera {
-    pub fn eval(&self, u: f32, ease: &str) -> CamState {
-        let (yaw, pitch) = (self.yaw.at(u, ease).to_radians(), self.pitch.at(u, ease).to_radians());
+    pub fn eval(&self, u: f32, ease: &str, time: f32) -> CamState {
+        let sk = self.shake;
+        let wob = |a: f32, b: f32| sk * ((time * a).sin() + 0.5 * (time * b + 1.3).sin());
+        let (yaw, pitch) = ((self.yaw.at(u, ease) + 0.6 * wob(0.9, 2.3)).to_radians(), (self.pitch.at(u, ease) + 0.4 * wob(1.1, 2.9)).to_radians());
         let distance = self.distance.at(u, ease).max(0.2);
         let target = self.target.at(u, ease);
         let pos = target + distance * Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
         let fwd = (target - pos).normalize();
-        let roll = self.roll.at(u, ease).to_radians();
+        let roll = (self.roll.at(u, ease) + 0.25 * wob(0.7, 1.9)).to_radians();
         let r0 = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
         let u0 = r0.cross(fwd);
         let (s, c) = roll.sin_cos();
@@ -500,5 +532,10 @@ mod tests {
         assert_eq!(s.shots[1].camera.distance.at(0.75, "linear"), 4.0);
         assert_eq!(color("#fff"), [1.0, 1.0, 1.0]);
         assert_eq!(Scene { size: "640x480".into(), ..Default::default() }.dims(), (640, 480));
+        let s: Scene = serde_json::from_str(r#"{"effects":{"set":"plinth"},"shots":[{},{"transition":"blur","camera":{"shift":[0.4,0]}}]}"#).unwrap();
+        assert_eq!((s.effects.set.as_str(), s.effects.lighting.as_str(), s.effects.motion_blur), ("plinth", "studio", 0.5));
+        assert_eq!((s.shots[0].transition.as_str(), s.shots[1].transition.as_str()), ("cut", "blur"));
+        assert_eq!(s.shots[1].camera.shift, [0.4, 0.0]);
+        assert_eq!(s.quality, 3);
     }
 }
