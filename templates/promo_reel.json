@@ -2,48 +2,222 @@
   "size": "story",
   "fps": 60,
   "quality": 3,
-  "fade": 0.35,
-  "background": { "colors": ["#0e0e10", "#050506"] },
-  "effects": { "set": "plinth", "lighting": "spotlight", "set_color": "#111113", "prop_color": "#1d1d21", "haze": 0.14, "dof": 5, "bloom": 0.2, "vignette": 0.35, "grain": 0.08, "reflection": 0.12, "ground_gap": 0.28, "motion_blur": 0.5 },
+  "bpm": 120,
+  "sfx": true,
+  "fade": 0.3,
+  "background": {
+    "kind": "beams",
+    "colors": ["#0b0a08", "#b8bbc6", "#555a69"]
+  },
+  "effects": {
+    "set": "void",
+    "lighting": "keynote",
+    "ground": "none",
+    "dof": 1.5,
+    "bloom": 0.2,
+    "bloom_threshold": 0.7,
+    "vignette": 0.25,
+    "grain": 0.03,
+    "glint": 1.2,
+    "motion_blur": 0.5,
+    "tonemap": "agx"
+  },
   "shots": [
     {
-      "duration": 3,
-      "ease": "smooth",
-      "camera": { "yaw": [-40, -12], "pitch": [12, 6], "distance": [6.0, 5.0], "target": [0, -0.05, 0], "shake": 0.4 },
-      "devices": [{ "model": "iphone", "color": "black", "screen": "CAPTURE_PHONE", "float": 0.8 }],
-      "overlays": [{ "text": "Hook: the one-line promise", "y": 0.09, "size": 76, "weight": 780, "start": 0.3 }]
-    },
-    {
-      "duration": 3.5,
-      "ease": "smooth",
-      "transition": "blur",
-      "effects": { "set": "cyc", "lighting": "daylight", "set_color": "#ece9e3", "dof": 3, "bloom": 0.05, "vignette": 0.12, "grain": 0.06, "ground_gap": 0.35, "grade": "warm", "motion_blur": 0.5 },
-      "camera": { "yaw": [8, -4], "pitch": [5, 4], "distance": [4.8, 4.5], "target": [0, 0.12, 0], "shake": 0.3 },
-      "devices": [{ "model": "iphone", "color": "silver", "screen": "RECORDING_PHONE_MP4", "float": 0.5 }],
-      "overlays": [{ "text": "Feature in action", "y": 0.09, "size": 64, "weight": 720, "color": "#111111", "start": 0.2 }]
-    },
-    {
-      "duration": 3,
-      "ease": "smooth",
-      "transition": "blur",
-      "effects": { "set": "orbs", "lighting": "sunset", "set_color": "#efcfb6", "prop_color": "#ff7a45", "dof": 4, "bloom": 0.15, "vignette": 0.25, "grain": 0.08, "reflection": 0.15, "ground_gap": 0.45, "grade": "warm", "motion_blur": 0.5 },
-      "camera": { "yaw": [-8, 8], "pitch": [7, 4], "distance": [6.2, 5.8], "target": [0, 0.05, 0], "shake": 0.3 },
+      "beats": 6,
+      "ease": "cine",
+      "camera": {
+        "pitch": [8, 4],
+        "distance": [5.0, 4.4],
+        "fov": 26,
+        "shift": [0, -0.14],
+        "move": "push"
+      },
       "devices": [
-        { "model": "iphone", "color": "black", "screen": "CAPTURE_A", "position": [-0.42, 0, 0.2], "rotation": [0, 20, -5], "float": 0.8 },
-        { "model": "iphone", "color": "black", "screen": "CAPTURE_B", "position": [0.42, 0.12, -0.45], "rotation": [0, -16, 4], "float": 0.8 }
+        {
+          "model": "iphone",
+          "color": "black",
+          "screen": "CAPTURE_PHONE",
+          "move": "rise"
+        }
       ],
-      "overlays": [{ "text": "Second benefit", "y": 0.09, "size": 64, "weight": 720, "start": 0.2 }]
+      "overlays": [
+        {
+          "size": 82,
+          "weight": 640,
+          "tracking": -0.025,
+          "color": "#f5f5f7",
+          "y": 0.11,
+          "text": "Hook: the one-line promise",
+          "anim": "letters",
+          "start": 0.35
+        }
+      ]
     },
     {
-      "duration": 2.5,
-      "ease": "out",
-      "transition": "dip",
-      "effects": { "set": "void", "bloom": 0.1, "vignette": 0.3, "grain": 0.08 },
-      "devices": [],
+      "beats": 6,
+      "ease": "cine",
+      "transition": "whip",
+      "background": {
+        "kind": "aurora",
+        "colors": ["#0b0a08", "#4f5fd6", "#14183a", "#e6e8f0"],
+        "glow_pos": [0.5, 0.5]
+      },
+      "camera": {
+        "yaw": [-8, -2],
+        "pitch": [4, 1],
+        "distance": [4.4, 3.9],
+        "fov": 24,
+        "target": [0, 0.04, 0],
+        "shift": [0, -0.2]
+      },
+      "devices": [
+        {
+          "model": "iphone",
+          "color": "black",
+          "screen": "RECORDING_PHONE_MP4",
+          "rotation": [0, -8, 0],
+          "zoom": [
+            [0, 1],
+            [0.4, 1],
+            [1, 1.35]
+          ],
+          "zoom_at": [0.5, 0.55]
+        }
+      ],
       "overlays": [
-        { "image": "LOGO_PNG", "y": 0.42, "width": 0.28, "anim": "pop", "start": 0.1 },
-        { "text": "yourapp.com", "y": 0.56, "size": 64, "weight": 700, "start": 0.4 },
-        { "text": "Call to action", "y": 0.62, "size": 40, "weight": 500, "color": "#b8bcc6", "start": 0.7 }
+        {
+          "size": 82,
+          "weight": 640,
+          "tracking": -0.025,
+          "color": "#f5f5f7",
+          "y": 0.11,
+          "text": "Feature in action",
+          "anim": "words",
+          "start": 0.3
+        }
+      ]
+    },
+    {
+      "beats": 6,
+      "ease": "cine",
+      "transition": "whip-left",
+      "background": {
+        "kind": "rings",
+        "colors": ["#0b0a08", "#8d909c", "#8193d6", "#1c1e26"],
+        "glow_pos": [0.5, 0.62]
+      },
+      "effects": {
+        "set": "void",
+        "lighting": "keynote",
+        "ground": "none",
+        "dof": 6,
+        "bloom": 0.2,
+        "bloom_threshold": 0.7,
+        "vignette": 0.25,
+        "grain": 0.03,
+        "glint": 1.0,
+        "motion_blur": 0.5,
+        "tonemap": "agx",
+        "focus": [
+          [0, 5.4],
+          [0.5, 5.4],
+          [0.85, 6.4],
+          [1, 6.4]
+        ]
+      },
+      "camera": {
+        "pitch": [7, 4],
+        "distance": [6.9, 6.3],
+        "fov": 26,
+        "target": [0, 0.02, -0.1],
+        "shift": [0, -0.12],
+        "move": "orbit",
+        "amount": 0.6
+      },
+      "devices": [
+        {
+          "model": "iphone",
+          "color": "black",
+          "screen": "CAPTURE_A",
+          "position": [-0.38, 0, 0.3],
+          "rotation": [0, 18, -3],
+          "float": 0.4
+        },
+        {
+          "model": "iphone",
+          "color": "silver",
+          "screen": "CAPTURE_B",
+          "position": [0.42, 0.1, -0.55],
+          "rotation": [0, -15, 3],
+          "move": "slide-in",
+          "amount": 0.6,
+          "float": 0.4
+        }
+      ],
+      "overlays": [
+        {
+          "size": 82,
+          "weight": 640,
+          "tracking": -0.025,
+          "color": "#f5f5f7",
+          "y": 0.11,
+          "text": "Second benefit",
+          "anim": "words",
+          "start": 0.3
+        }
+      ]
+    },
+    {
+      "beats": 6,
+      "ease": "cine",
+      "transition": "zoom",
+      "background": {
+        "kind": "aurora",
+        "colors": ["#0b0a08", "#4f5fd6", "#14183a", "#1c1e26"],
+        "glow_pos": [0.5, 0.5],
+        "image": "LOGO_PNG",
+        "image_fit": "contain",
+        "image_pos": [0.5, 0.4],
+        "image_size": 0.92,
+        "image_opacity": 0.13
+      },
+      "camera": {
+        "pitch": [3, 2],
+        "distance": [6.1, 5.7],
+        "fov": 26,
+        "shift": [0, 0.24],
+        "move": "drift"
+      },
+      "devices": [
+        {
+          "model": "iphone",
+          "color": "black",
+          "screen": "CAPTURE_PHONE",
+          "move": "settle"
+        }
+      ],
+      "overlays": [
+        {
+          "size": 64,
+          "weight": 640,
+          "tracking": -0.025,
+          "color": "#f5f5f7",
+          "y": 0.735,
+          "text": "yourapp.com",
+          "anim": "blur",
+          "start": 0.4
+        },
+        {
+          "size": 40,
+          "weight": 500,
+          "tracking": -0.025,
+          "color": "#c9cbd4",
+          "y": 0.772,
+          "text": "Call to action",
+          "anim": "blur",
+          "start": 0.8
+        }
       ]
     }
   ]

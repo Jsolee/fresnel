@@ -3,17 +3,66 @@
   "fps": 60,
   "quality": 3,
   "fade": 0.4,
-  "background": { "colors": ["#0e0e10", "#050506"] },
-  "effects": { "set": "plinth", "lighting": "spotlight", "set_color": "#111113", "prop_color": "#1d1d21", "haze": 0.14, "dof": 5, "bloom": 0.2, "vignette": 0.35, "grain": 0.08, "reflection": 0.12, "ground_gap": 0.28, "grade": "neutral", "motion_blur": 0.5 },
+  "background": {
+    "kind": "aurora",
+    "colors": ["#0b0a08", "#4f5fd6", "#14183a", "#e6e8f0"],
+    "glow_pos": [0.5, 0.5]
+  },
+  "effects": {
+    "set": "void",
+    "lighting": "keynote",
+    "ground": "none",
+    "dof": 1.5,
+    "bloom": 0.2,
+    "bloom_threshold": 0.7,
+    "vignette": 0.25,
+    "grain": 0.03,
+    "glint": 1.2,
+    "motion_blur": 0.5,
+    "tonemap": "agx"
+  },
   "shots": [
     {
       "duration": 5,
-      "ease": "smooth",
-      "camera": { "yaw": [-38, 14], "pitch": [12, 6], "distance": [6.0, 5.0], "target": [0, -0.05, 0], "shake": 0.4 },
-      "devices": [{ "model": "iphone", "color": "black", "screen": "CAPTURE_PHONE", "float": 0.8 }],
+      "ease": "cine",
+      "camera": {
+        "pitch": [8, 4],
+        "distance": [5.0, 4.4],
+        "fov": 26,
+        "shift": [0, -0.16],
+        "move": "orbit",
+        "amount": 1.2
+      },
+      "devices": [
+        {
+          "model": "iphone",
+          "color": "black",
+          "screen": "CAPTURE_PHONE",
+          "move": "settle",
+          "float": 0.5
+        }
+      ],
       "overlays": [
-        { "text": "Your headline here", "y": 0.09, "size": 78, "weight": 760, "start": 0.4 },
-        { "text": "One short supporting line", "y": 0.145, "size": 40, "weight": 500, "color": "#b9bcc4", "start": 0.8 }
+        {
+          "size": 84,
+          "weight": 640,
+          "tracking": -0.025,
+          "color": "#f5f5f7",
+          "y": 0.11,
+          "text": "Your headline here",
+          "anim": "words",
+          "start": 0.4
+        },
+        {
+          "size": 44,
+          "weight": 500,
+          "tracking": -0.025,
+          "color": "#f5f5f7",
+          "y": 0.155,
+          "text": "One short supporting line",
+          "anim": "blur",
+          "start": 0.9
+        }
       ]
     }
   ]

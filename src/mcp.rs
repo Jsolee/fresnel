@@ -13,13 +13,13 @@ use std::sync::{Arc, Mutex};
 pub const GUIDE: &str = include_str!("../GUIDE.md");
 
 pub const TEMPLATES: [(&str, &str, &str); 7] = [
-    ("keynote", "Apple-style product ad, ~16 s at 96 bpm: reveal from behind in front of a lit lens, whip to the app in use (record_url) over an aurora, dissolve to two phones under stage beams, zoom to a spiral, end card over the logo. Black stage, strong backgrounds, words titles. 9:16.", include_str!("../templates/keynote.json")),
-    ("hero_orbit", "Single phone, dark studio, slow orbit + push-in, mirror floor, headline. 9:16.", include_str!("../templates/hero_orbit.json")),
-    ("scroll_reveal", "Phone facing camera playing a scrolling screen recording (record_url) while captions change. 9:16.", include_str!("../templates/scroll_reveal.json")),
-    ("duo_tilt", "Two phones crossing in depth with different screens. 4:5 feed post.", include_str!("../templates/duo_tilt.json")),
-    ("laptop_open", "MacBook lid opens while the camera pushes in on a web app. 16:9 or 9:16.", include_str!("../templates/laptop_open.json")),
-    ("spin_reveal", "Phone spins from its back to the screen, then a title lands. 9:16.", include_str!("../templates/spin_reveal.json")),
-    ("promo_reel", "4-shot ~12 s Instagram reel: hero, feature recording, duo, end card with logo. 9:16.", include_str!("../templates/promo_reel.json")),
+    ("keynote", "Apple-style product ad, ~16 s at 96 bpm: lights come up as the camera reveals the phone from behind in front of a lit lens, whip to the app in use (record_url) with a zoom into the UI, dissolve to two phones under stage beams with a rack focus, zoom to a spiral with the app's name huge behind the phone, end card over the logo. 9:16.", include_str!("../templates/keynote.json")),
+    ("hero_orbit", "One phone settling into place as the camera orbits, over a drifting aurora; headline and a supporting line. 5 s, 9:16.", include_str!("../templates/hero_orbit.json")),
+    ("scroll_reveal", "Light studio: a phone tilts up while its scrolling recording (record_url) plays and three captions change. 7 s, 9:16.", include_str!("../templates/scroll_reveal.json")),
+    ("duo_tilt", "Two phones rising and dropping into place among warm orbs, different screens. 5 s, 4:5 feed post.", include_str!("../templates/duo_tilt.json")),
+    ("laptop_open", "MacBook lid opens under stage beams while the camera pushes in on a web app (capture_url desktop). 5.5 s, 16:9.", include_str!("../templates/laptop_open.json")),
+    ("spin_reveal", "Phone spins a full turn under a neon arch, then a flash cut and a title spelled out letter by letter. 6 s, 9:16.", include_str!("../templates/spin_reveal.json")),
+    ("promo_reel", "Fast social ad at 120 bpm with sound design: the phone rises into a hook, whip to the app in use with a zoom, whip to two phones with a rack focus, zoom to an end card over the logo. 12 s, 9:16.", include_str!("../templates/promo_reel.json")),
 ];
 
 fn tools() -> Value {
@@ -125,7 +125,7 @@ fn apply_brand(template: &str, kit: Option<&Value>) -> String {
     if let Some(v) = c("base") {
         t = t.replace("\"#000000\"", &format!("\"{v}\""));
     }
-    for (from, key) in [("LOGO_PNG", "logo"), ("yourapp.com", "url"), ("The promise in one line", "tagline")] {
+    for (from, key) in [("LOGO_PNG", "logo"), ("yourapp.com", "url"), ("The promise in one line", "tagline"), ("Your App", "name")] {
         if let Some(v) = k[key].as_str() {
             t = t.replace(from, v);
         }

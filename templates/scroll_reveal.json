@@ -3,18 +3,78 @@
   "fps": 60,
   "quality": 3,
   "fade": 0.3,
-  "background": { "colors": ["#ece9e3", "#dcd8cf"] },
-  "effects": { "set": "cyc", "lighting": "daylight", "set_color": "#ece9e3", "dof": 3, "bloom": 0.05, "vignette": 0.12, "grain": 0.06, "ground_gap": 0.35, "grade": "warm", "motion_blur": 0.5 },
+  "background": {
+    "colors": ["#ece9e3", "#dcd8cf"]
+  },
+  "effects": {
+    "set": "cyc",
+    "lighting": "daylight",
+    "set_color": "#ece9e3",
+    "dof": 3,
+    "bloom": 0.06,
+    "vignette": 0.1,
+    "grain": 0.03,
+    "ground_gap": 0.35,
+    "glint": 0.8,
+    "motion_blur": 0.5,
+    "tonemap": "agx"
+  },
   "shots": [
     {
       "duration": 7,
-      "ease": "smooth",
-      "camera": { "yaw": [-12, 10], "pitch": [7, 4], "distance": [5.0, 4.6], "target": [0, 0.12, 0], "shake": 0.3 },
-      "devices": [{ "model": "iphone", "color": "silver", "screen": "RECORDING_SCROLL_MP4", "float": 0.6 }],
+      "ease": "cine",
+      "camera": {
+        "yaw": [-10, 6],
+        "pitch": [6, 4],
+        "distance": [4.7, 4.2],
+        "fov": 26,
+        "target": [0, 0.1, 0],
+        "shift": [0, -0.1],
+        "move": "push",
+        "amount": 0.6
+      },
+      "devices": [
+        {
+          "model": "iphone",
+          "color": "silver",
+          "screen": "RECORDING_SCROLL_MP4",
+          "move": "tilt",
+          "amount": 0.6
+        }
+      ],
       "overlays": [
-        { "text": "First benefit", "y": 0.09, "size": 66, "color": "#111111", "start": 0.2, "end": 2.6 },
-        { "text": "Second benefit", "y": 0.09, "size": 66, "color": "#111111", "start": 2.8, "end": 5.0 },
-        { "text": "Third benefit", "y": 0.09, "size": 66, "color": "#111111", "start": 5.2 }
+        {
+          "size": 76,
+          "weight": 640,
+          "tracking": -0.025,
+          "color": "#111111",
+          "y": 0.11,
+          "text": "First benefit",
+          "anim": "words",
+          "start": 0.2,
+          "end": 2.5
+        },
+        {
+          "size": 76,
+          "weight": 640,
+          "tracking": -0.025,
+          "color": "#111111",
+          "y": 0.11,
+          "text": "Second benefit",
+          "anim": "words",
+          "start": 2.7,
+          "end": 4.9
+        },
+        {
+          "size": 76,
+          "weight": 640,
+          "tracking": -0.025,
+          "color": "#111111",
+          "y": 0.11,
+          "text": "Third benefit",
+          "anim": "words",
+          "start": 5.1
+        }
       ]
     }
   ]

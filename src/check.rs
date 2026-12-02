@@ -94,6 +94,19 @@ pub fn fix(r: &mut Renderer, scene: &Scene) -> (Scene, Vec<String>, Vec<String>)
     unreachable!()
 }
 
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn templates_pass_check() {
+        // needs a GPU; skipped where there is none
+        let Ok(mut r) = crate::render::Renderer::headless() else { return eprintln!("templates_pass_check skipped: no GPU") };
+        for (name, _, json) in crate::mcp::TEMPLATES {
+            let s: crate::scene::Scene = serde_json::from_str(json).unwrap();
+            assert_eq!(super::check(&mut r, &s), Vec::<String>::new(), "template {name}");
+        }
+    }
+}
+
 fn review(r: &mut Renderer, scene: &Scene) -> Vec<(String, Fix)> {
     let (w, h) = scene.dims();
     let (wf, hf) = (w as f32, h as f32);

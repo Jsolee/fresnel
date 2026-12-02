@@ -3,22 +3,77 @@
   "fps": 60,
   "quality": 3,
   "fade": 0.3,
-  "background": { "colors": ["#140f1c", "#07050a"] },
-  "effects": { "set": "arch", "lighting": "neon", "set_color": "#140f1c", "prop_color": "#2a1d3a", "dof": 5, "bloom": 0.22, "vignette": 0.35, "grain": 0.08, "reflection": 0.15, "ground_gap": 0.28, "grade": "punch", "motion_blur": 0.6 },
+  "background": {
+    "colors": ["#140f1c", "#07050a"]
+  },
+  "effects": {
+    "set": "arch",
+    "lighting": "neon",
+    "set_color": "#140f1c",
+    "prop_color": "#2a1d3a",
+    "dof": 4,
+    "bloom": 0.22,
+    "vignette": 0.3,
+    "grain": 0.03,
+    "reflection": 0.15,
+    "ground_gap": 0.28,
+    "glint": 1.2,
+    "motion_blur": 0.6,
+    "tonemap": "agx"
+  },
   "shots": [
     {
       "duration": 3.2,
-      "ease": "expo",
-      "camera": { "pitch": [4, 7], "distance": [6.4, 5.6], "target": [0, -0.1, 0], "shake": 0.4 },
-      "devices": [{ "model": "iphone", "color": "orange", "screen": "CAPTURE_PHONE", "rotation": [[0, 180, -10], [0, 360, 0]] }]
+      "ease": "cine",
+      "camera": {
+        "pitch": [4, 7],
+        "distance": [6.0, 5.4],
+        "fov": 26,
+        "target": [0, -0.1, 0]
+      },
+      "devices": [
+        {
+          "model": "iphone",
+          "color": "orange",
+          "screen": "CAPTURE_PHONE",
+          "move": "spin"
+        }
+      ]
     },
     {
       "duration": 2.8,
-      "ease": "smooth",
+      "ease": "cine",
       "transition": "flash",
-      "camera": { "yaw": [0, -12], "pitch": [6, 7], "distance": [5.4, 5.1], "target": [0, -0.05, 0], "shake": 0.4 },
-      "devices": [{ "model": "iphone", "color": "orange", "screen": "CAPTURE_PHONE", "float": 1 }],
-      "overlays": [{ "text": "Now available", "y": 0.09, "size": 86, "weight": 800, "anim": "pop", "start": 0.1 }]
+      "camera": {
+        "yaw": [0, -10],
+        "pitch": [6, 7],
+        "distance": [5.4, 5.1],
+        "fov": 26,
+        "target": [0, -0.05, 0],
+        "shift": [0, -0.14],
+        "move": "push",
+        "amount": 0.4
+      },
+      "devices": [
+        {
+          "model": "iphone",
+          "color": "orange",
+          "screen": "CAPTURE_PHONE",
+          "float": 0.6
+        }
+      ],
+      "overlays": [
+        {
+          "size": 92,
+          "weight": 700,
+          "tracking": -0.025,
+          "color": "#f5f5f7",
+          "y": 0.12,
+          "text": "Now available",
+          "anim": "letters",
+          "start": 0.1
+        }
+      ]
     }
   ]
 }

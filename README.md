@@ -65,11 +65,29 @@ One word per shot, on a product-film ease. Shots cut by `dissolve`, `whip`, `zoo
 
 Also `pull`, `rise`, `descend`, `drift`. Devices move on their own too: `turn`, `spin`, `rise`, `drop`, `tilt`, `slide-in`, `slide-out`, `settle`.
 
+## Start from a template
+
+Seven starting scenes, filled with your brand kit by `list_templates`. Each one passes `check` as shipped.
+
+<table>
+<tr>
+<td align="center"><img src="docs/templates/keynote.webp" width="200" alt="Keynote template: lights come up on a phone, a whip to the app in use, two phones under beams, a spiral, an end card"><br><code>keynote</code> · 16 s</td>
+<td align="center"><img src="docs/templates/promo_reel.webp" width="200" alt="Promo reel template: a phone rises into a hook, whips to the app and two phones, an end card"><br><code>promo_reel</code> · 12 s</td>
+<td align="center"><img src="docs/templates/hero_orbit.webp" width="200" alt="Hero orbit template: one phone settling as the camera orbits over an aurora"><br><code>hero_orbit</code> · 5 s</td>
+<td align="center"><img src="docs/templates/spin_reveal.webp" width="200" alt="Spin reveal template: a phone spins under a neon arch, then a title"><br><code>spin_reveal</code> · 6 s</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/templates/scroll_reveal.webp" width="200" alt="Scroll reveal template: a phone in a light studio plays a scrolling recording under changing captions"><br><code>scroll_reveal</code> · 7 s</td>
+<td align="center"><img src="docs/templates/duo_tilt.webp" width="200" alt="Duo tilt template: two phones rise and drop into place among warm orbs"><br><code>duo_tilt</code> · 5 s</td>
+<td align="center" colspan="2"><img src="docs/templates/laptop_open.webp" width="410" alt="Laptop open template: a MacBook lid opens under stage beams as the camera pushes in"><br><code>laptop_open</code> · 5.5 s</td>
+</tr>
+</table>
+
 ## Every device, up close
 
 <img src="docs/detail.jpg" alt="Close-ups: the iPhone's camera module with sapphire lenses and a Fresnel-lens flash, and the MacBook's key caps and speaker grille">
 
-iPhone 17 Pro, Pixel, iPad Pro and MacBook Pro, built from signed distance fields and shaded like the real things: sapphire lens covers with coated reflections, a flash that is itself a Fresnel lens, brushed titanium with polished chamfers, frosted back glass, key caps in a recessed well and speaker grilles. Screens keep their blacks under any light, and a glint still sweeps across the glass once per shot.
+iPhone 17 Pro, Pixel, iPad Pro and MacBook Pro, built from signed distance fields and shaded like the real things: sapphire lens covers with coated reflections, a flash that is itself a Fresnel lens, LiDAR, brushed titanium with polished chamfers, frosted back glass, key caps in a recessed well and speaker grilles. Screens keep their blacks under any light: the studio shows on them as a soft sheen, never as stripes across the app, and a glint still sweeps across the glass once per shot.
 
 ## Sets, light and lens
 
@@ -116,7 +134,7 @@ Claude Desktop, in `~/Library/Application Support/Claude/claude_desktop_config.j
 | Tool | Does |
 |---|---|
 | `guide` | Scene format and art direction |
-| `list_templates` | Seven starting scenes, filled with your brand kit: keynote, hero orbit, scroll reveal, duo, laptop opening, spin reveal, promo reel |
+| `list_templates` | Seven starting scenes that pass `check` as shipped, filled with your brand kit |
 | `brand` | Save the brand kit: name, colors, logo, font, LUT, music |
 | `capture_url` | Screenshot a live web app as phone, tablet or desktop, after optional steps |
 | `record_url` | Record real use of a web app as a frame-perfect 60 fps mp4 |

@@ -188,8 +188,8 @@ fn sd_module(p: vec3<f32>, hb: vec3<f32>, model: i32) -> f32 {
   } else if (model == 1) {
     return sd_slab(p - vec3<f32>(0.0, 0.52, z), vec2<f32>(0.345, 0.085), 0.084, 0.017, 0.014);
   } else if (model == 2) {
-    var d = sd_slab(p - vec3<f32>(-0.74, 1.10, z), vec2<f32>(0.075, 0.075), 0.045, 0.008, 0.005);
-    d = min(d, sd_cyl(p - vec3<f32>(-0.74, 1.10, z - 0.008), 0.045, 0.004) - 0.002);
+    var d = sd_slab(p - vec3<f32>(-0.71, 1.07, z), vec2<f32>(0.11, 0.11), 0.06, 0.008, 0.005);
+    d = min(d, sd_cyl(p - vec3<f32>(-0.75, 1.11, z - 0.008), 0.042, 0.004) - 0.002);
     return d;
   }
   return 1e9;
@@ -511,7 +511,11 @@ fn mat_phone(lp: vec3<f32>, ln: vec3<f32>, d: Dev, t: f32, nov: f32) -> Mat {
       }
       lenses = array<vec3<f32>, 3>(vec3<f32>(-0.2, 0.52, 0.045), vec3<f32>(-0.07, 0.52, 0.045), vec3<f32>(0.06, 0.52, 0.03));
     } else if (model == 2) {
-      lenses[0] = vec3<f32>(-0.74, 1.10, 0.047);
+      lenses[0] = vec3<f32>(-0.75, 1.11, 0.044);
+      if (length(lp.xy - vec2<f32>(-0.67, 1.11)) < 0.022) { m.albedo = vec3<f32>(0.005); m.metal = 0.0; m.rough = 0.05; m.coat = vec3<f32>(0.05, 0.03, 0.06); }
+      let fl = length(lp.xy - vec2<f32>(-0.67, 1.03));
+      if (fl < 0.016) { m.albedo = vec3<f32>(0.92, 0.86, 0.72) * (0.86 + 0.14 * sin(fl * 900.0)); m.metal = 0.0; m.rough = 0.32; }
+      if (length(lp.xy - vec2<f32>(-0.75, 1.03)) < 0.004) { m.albedo = vec3<f32>(0.01); m.metal = 0.0; m.rough = 0.6; }
     }
     for (var i = 0; i < 3; i++) {
       let dl = length(lp.xy - lenses[i].xy);
@@ -628,10 +632,11 @@ fn shade(p: vec3<f32>, rd: vec3<f32>, di: i32, t: f32, full: bool, j: f32) -> ve
   }
   var spec = envc * fr * occ * mix(0.55, 1.0, sh);
   if (m.cover > 0.0) {
-    // a screen keeps its blacks: the studio's reflection is held back, the glint still crosses it
+    // a screen keeps its blacks: the studio shows on it as a soft sheen (sharp strip lights would read as
+    // stripes across the app), and the glint still crosses it
     var glint = vec3<f32>(0.0);
     if (g.sweep.w > 0.0) { glint = g.sweep.w * 9.0 * mix(vec3<f32>(1.0), g.key_col.rgb, 0.3) * softbox(r, g.sweep.xyz, vec2<f32>(0.02, 2.2), m.rough) * fr; }
-    spec = spec * 0.2 + glint * 0.6;
+    spec = env_at(p, r, 0.45) * fr * occ * 0.15 + glint * 0.6;
   }
   let diff = (1.0 - m.metal) * m.albedo * irradiance(p, n, sh) * occ * (vec3<f32>(1.0) - fr);
   let mask = select(0.0, 1.0, dot(m.emit, vec3<f32>(1.0)) > 0.0);
