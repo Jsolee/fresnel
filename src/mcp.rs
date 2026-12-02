@@ -39,12 +39,14 @@ fn tools() -> Value {
           "inputSchema": { "type": "object", "required": ["app"], "properties": { "app": { "type": "string", "description": "App name as in the Dock, e.g. \"Figma\"" }, "seconds": { "type": "number", "default": 0 } } } },
         { "name": "render_image", "description": "Render one frame of a scene to PNG and return it so you can check the look. Use it to iterate before rendering video.",
           "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "time": { "type": "number", "description": "Seconds into the scene (default: middle)" }, "output": { "type": "string" } } } },
+        { "name": "storyboard", "description": "The whole film on one image: a row per shot (start, middle, end) labelled with its timing, transition and moves. Use it to judge the edit and pacing before render_video.",
+          "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "output": { "type": "string" } } } },
         { "name": "render_video", "description": "Render the scene to an Instagram-ready H.264 mp4 on a background thread. Short renders come back in this call; longer ones return a job id for render_status. draft=true renders fast (30 fps, one sample, no motion blur).",
           "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "output": { "type": "string" }, "draft": { "type": "boolean", "default": false },
             "formats": { "type": "array", "items": { "type": "string" }, "description": "Also render these sizes from the same scene: story, post, square, landscape, 4k. Titles keep their size relative to the frame." },
             "versions": { "type": "array", "items": { "type": "number" }, "description": "Cut-downs in seconds (e.g. [6, 15]): keeps the opening and the end card." } } } },
-        { "name": "check", "description": "Review a scene before rendering, like a director at the monitor: devices cut by the frame, a screen too small to read, titles over a device, under Instagram's bars or without enough contrast. Call it after render_image and before render_video; fix what it reports.",
-          "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop } } },
+        { "name": "check", "description": "Review a scene before rendering, like a director at the monitor: devices cut by the frame, a screen too small to read, titles over a device, under Instagram's bars or without enough contrast. Call it after render_image and before render_video. With `fix: true` it repairs what it can (camera distance, title position, size and color), reviews again and returns the fixed scene.",
+          "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "fix": { "type": "boolean" } } } },
         { "name": "brand", "description": "Read or save the brand kit that list_templates fills in: name, url, tagline, logo (png path), colors {base, accent, accent2, accent3, text}, font (path), lut (.cube), music (audio path). Pass `kit` to save it; call without arguments to read it.",
           "inputSchema": { "type": "object", "properties": { "kit": { "type": "object" } } } },
         { "name": "render_status", "description": "Wait for a render_video job (up to ~45 s per call). Returns the mp4 path and a contact sheet when done, or the progress so far.",
@@ -202,6 +204,15 @@ impl Server {
             "check" => {
                 let sc = parse_scene(args)?;
                 let r = self.gpu()?;
+                if args["fix"].as_bool().unwrap_or(false) {
+                    let (fixed, done, left) = check::fix(r, &sc);
+                    let mut msg = if done.is_empty() { "Nothing to fix automatically.".to_string() } else { format!("Fixed:\n- {}", done.join("\n- ")) };
+                    if !left.is_empty() {
+                        msg += &format!("\n\nStill to fix by hand:\n- {}", left.join("\n- "));
+                    }
+                    let _ = std::fs::write(scene::workdir("").join("current.json"), serde_json::to_string_pretty(&fixed).unwrap_or_default());
+                    return Ok(vec![text(format!("{msg}\n\nFixed scene:\n```json\n{}\n```", serde_json::to_string(&fixed).unwrap_or_default()))]);
+                }
                 let found = check::check(r, &sc);
                 Ok(vec![text(if found.is_empty() { "No problems found. Ready to render.".to_string() } else { format!("{} things to fix:\n- {}", found.len(), found.join("\n- ")) })])
             }
@@ -244,6 +255,14 @@ impl Server {
                 let mut c = vec![text(out.display().to_string()), image_content(&img, 1100)];
                 c.extend(warnings(r));
                 Ok(c)
+            }
+            "storyboard" => {
+                let sc = parse_scene(args)?;
+                let out = output(args, "png");
+                let r = self.gpu()?;
+                let img = export::storyboard(r, &sc)?;
+                img.save(&out).map_err(|e| e.to_string())?;
+                Ok(vec![text(out.display().to_string()), image_content(&img, 1400)])
             }
             "render_video" => {
                 let mut sc = parse_scene(args)?;
@@ -365,7 +384,7 @@ pub fn serve() {
                 "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2025-06-18"),
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "fresnel", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": "Fresnel renders premium 3D device mockups and promo videos of live apps. Call `guide` first, capture the app with `capture_url`/`record_url`, adapt a template from `list_templates`, preview with `render_image`, then `render_video`."
+                "instructions": "Fresnel renders premium 3D device mockups and promo videos of live apps. Call `guide` first, capture the app with `capture_url`/`record_url`, adapt a template from `list_templates`, preview with `render_image` and `storyboard`, run `check` with `fix: true`, then `render_video`."
             }),
             "ping" => json!({}),
             "tools/list" => json!({ "tools": tools() }),

@@ -151,7 +151,7 @@
         load();
       };
       img.onerror = load;
-      img.src = `/media/turn/${String(k).padStart(3, "0")}.jpg?v=3`;
+      img.src = `/media/turn/${String(k).padStart(3, "0")}.jpg?v=4`;
     };
     shown = progress();
     for (let k = 0; k < 6; k++) load();
@@ -283,7 +283,7 @@
             if (reduce) { cur.x = tgt.x = 0.55; cur.y = tgt.y = 0.4; }
             requestAnimationFrame((t0) => { last = t0; frame(t0); stage.classList.add("live"); });
           };
-          img.src = `/media/relight/${n}.jpg?v=3`;
+          img.src = `/media/relight/${n}.jpg?v=4`;
         }
       };
       new IntersectionObserver(([e]) => { if (e.isIntersecting) start(); }, { rootMargin: "600px 0px" }).observe(stage);
@@ -378,7 +378,7 @@
       set = b.dataset.set;
       radios.forEach((r) => { r.setAttribute("aria-checked", String(r === b)); r.tabIndex = r === b ? 0 : -1; });
       if (focus) b.focus();
-      const url = `/media/set_${set}.jpg?v=3`;
+      const url = `/media/set_${set}.jpg?v=4`;
       back.src = url;
       try { await back.decode(); } catch (_) {}
       if (back.getAttribute("src") !== url) return;
@@ -402,7 +402,7 @@
     });
     new IntersectionObserver(([e], o) => {
       if (!e.isIntersecting) return;
-      Object.keys(SETS).forEach((k) => { if (k !== "plinth") new Image().src = `/media/set_${k}.jpg?v=3`; });
+      Object.keys(SETS).forEach((k) => { if (k !== "plinth") new Image().src = `/media/set_${k}.jpg?v=4`; });
       o.disconnect();
     }, { rootMargin: "400px" }).observe(frameEl);
     onLang.push(describe);
@@ -420,8 +420,8 @@
       const v = Number(ring.value);
       const i = Math.min(Math.floor(v), 3);
       const f = v - i;
-      const a = `/media/aperture/${i}.jpg?v=3`;
-      const b = `/media/aperture/${i + 1}.jpg?v=3`;
+      const a = `/media/aperture/${i}.jpg?v=4`;
+      const b = `/media/aperture/${i + 1}.jpg?v=4`;
       if (apA.getAttribute("src") !== a) apA.src = a;
       if (apB.getAttribute("src") !== b) apB.src = b;
       apB.style.opacity = f.toFixed(3);
@@ -434,7 +434,7 @@
     ring.addEventListener("input", aperture);
     new IntersectionObserver(([e], o) => {
       if (!e.isIntersecting) return;
-      STOPS.forEach((_, k) => { new Image().src = `/media/aperture/${k}.jpg?v=3`; });
+      STOPS.forEach((_, k) => { new Image().src = `/media/aperture/${k}.jpg?v=4`; });
       o.disconnect();
     }, { rootMargin: "400px" }).observe(ring);
     onLang.push(aperture);

@@ -184,8 +184,8 @@
     "kind": "beams",
     "colors": [
      "#0b0a08",
-     "#f5d4a1",
-     "#c98a4a"
+     "#e6c48f",
+     "#8f5e32"
     ]
    },
    "effects": {
@@ -299,13 +299,13 @@
     "kind": "rings",
     "colors": [
      "#0b0a08",
-     "#f5d4a1",
+     "#d9ae74",
      "#ff9a52",
      "#3a2a1c"
     ],
     "glow_pos": [
      0.5,
-     0.45
+     0.62
     ]
    },
    "camera": {

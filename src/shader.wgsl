@@ -396,7 +396,8 @@ fn irradiance(p: vec3<f32>, n: vec3<f32>, sh: f32) -> vec3<f32> {
 
 // ---------------------------------------------------------------- materials
 
-struct Mat { albedo: vec3<f32>, metal: f32, rough: f32, emit: vec3<f32>, aniso: f32 };
+// coat: when set, the reflectance of a coated optic (a lens) instead of the metal / dielectric rule
+struct Mat { albedo: vec3<f32>, metal: f32, rough: f32, emit: vec3<f32>, aniso: f32, coat: vec3<f32> };
 
 fn screen_sample(slot: i32, uv: vec2<f32>, lod: f32) -> vec3<f32> {
   switch slot {
@@ -463,16 +464,21 @@ fn mat_phone(lp: vec3<f32>, ln: vec3<f32>, d: Dev, t: f32, nov: f32) -> Mat {
     }
   }
   if (lp.z < -hb.z + 0.004 && ln.z < -0.3) {
-    m.albedo = col * 0.85;
+    // frosted back glass: matte, with a fine grain that catches the light
+    m.albedo = col * 0.82 * (0.97 + 0.06 * hash12(lp.xy * 3700.0));
     m.metal = 0.0;
-    m.rough = 0.4;
+    m.rough = 0.48;
     var lenses = array<vec3<f32>, 3>(vec3<f32>(9.0), vec3<f32>(9.0), vec3<f32>(9.0));
     if (model == 0) {
       if (sd_rrect(lp.xy - vec2<f32>(0.0, 0.545), vec2<f32>(0.335, 0.17), 0.1) < 0.0) {
         m.albedo = col; m.metal = 1.0; m.rough = 0.26;
       }
       lenses = array<vec3<f32>, 3>(vec3<f32>(-0.2, 0.635, 0.069), vec3<f32>(-0.2, 0.455, 0.069), vec3<f32>(-0.055, 0.545, 0.069));
-      if (length(lp.xy - vec2<f32>(0.1, 0.63)) < 0.022) { m.albedo = vec3<f32>(0.9, 0.85, 0.7); m.metal = 0.0; m.rough = 0.3; }
+      // the flash diffuser is itself a tiny Fresnel lens; LiDAR and the mic beside it
+      let fl = length(lp.xy - vec2<f32>(0.1, 0.63));
+      if (fl < 0.022) { m.albedo = vec3<f32>(0.92, 0.86, 0.72) * (0.86 + 0.14 * sin(fl * 900.0)); m.metal = 0.0; m.rough = 0.32; }
+      if (length(lp.xy - vec2<f32>(0.1, 0.46)) < 0.017) { m.albedo = vec3<f32>(0.005); m.metal = 0.0; m.rough = 0.05; m.coat = vec3<f32>(0.05, 0.03, 0.06); }
+      if (length(lp.xy - vec2<f32>(0.1, 0.545)) < 0.0045) { m.albedo = vec3<f32>(0.01); m.metal = 0.0; m.rough = 0.6; }
     } else if (model == 1) {
       if (abs(lp.y - 0.52) < 0.085) { m.albedo = col * 0.6; m.metal = 1.0; m.rough = 0.2; }
       lenses = array<vec3<f32>, 3>(vec3<f32>(-0.2, 0.52, 0.045), vec3<f32>(-0.07, 0.52, 0.045), vec3<f32>(0.06, 0.52, 0.03));
@@ -483,9 +489,22 @@ fn mat_phone(lp: vec3<f32>, ln: vec3<f32>, d: Dev, t: f32, nov: f32) -> Mat {
       let dl = length(lp.xy - lenses[i].xy);
       let r = lenses[i].z;
       if (dl < r) {
-        if (dl > r * 0.8) { m.albedo = col * 0.9 + vec3<f32>(0.05); m.metal = 1.0; m.rough = 0.12; }
-        else { m.albedo = vec3<f32>(0.004, 0.004, 0.01); m.metal = 0.0; m.rough = 0.04;
-               if (dl < r * 0.35) { m.albedo = vec3<f32>(0.02, 0.02, 0.06); } }
+        let f = dl / r;
+        m.aniso = 0.0;
+        if (f > 0.86) {
+          // polished ring
+          m.albedo = col * 0.85 + vec3<f32>(0.06); m.metal = 1.0; m.rough = 0.07;
+        } else if (f > 0.8) {
+          // black gasket
+          m.albedo = vec3<f32>(0.01); m.metal = 0.0; m.rough = 0.5;
+        } else {
+          // sapphire over the lens stack: deep black, element rings, and a coated purple-green reflection
+          m.metal = 0.0; m.rough = 0.02;
+          let rings = smoothstep(0.025, 0.0, abs(f - 0.63)) * 0.6 + smoothstep(0.02, 0.0, abs(f - 0.43)) * 0.4 + smoothstep(0.015, 0.0, abs(f - 0.3)) * 0.3;
+          m.albedo = vec3<f32>(0.003, 0.003, 0.006) + vec3<f32>(0.035, 0.035, 0.045) * rings;
+          m.coat = mix(vec3<f32>(0.07, 0.035, 0.11), vec3<f32>(0.03, 0.09, 0.06), smoothstep(0.15, 0.75, f));
+          if (f < 0.24) { m.albedo = vec3<f32>(0.0); }
+        }
       }
     }
   } else if (lp.z > hb.z - 0.004 && ln.z > 0.3) {
@@ -562,7 +581,8 @@ fn shade(p: vec3<f32>, rd: vec3<f32>, di: i32, t: f32, full: bool, j: f32) -> ve
     occ = calc_ao(p, n, 0.03, 3.0);
   }
   // dark metals (space black titanium) still reflect about a sixth of the light
-  let f0 = mix(vec3<f32>(0.04), max(m.albedo, vec3<f32>(0.16)), m.metal);
+  var f0 = mix(vec3<f32>(0.04), max(m.albedo, vec3<f32>(0.16)), m.metal);
+  if (dot(m.coat, vec3<f32>(1.0)) > 0.0) { f0 = vec3<f32>(0.04) + m.coat; }
   let fr = f0 + (max(vec3<f32>(1.0 - m.rough), f0) - f0) * pow(1.0 - nov, 5.0);
   let r = reflect(rd, n);
   var envc: vec3<f32>;
@@ -571,7 +591,8 @@ fn shade(p: vec3<f32>, rd: vec3<f32>, di: i32, t: f32, full: bool, j: f32) -> ve
     let tw = vec3<f32>(d.inv_rot[0][1], d.inv_rot[1][1], d.inv_rot[2][1]);
     let t = normalize(tw - n * dot(tw, n) + vec3<f32>(1e-5));
     let s = 0.32 * m.aniso;
-    envc = (env_at(p, normalize(r - t * s), m.rough) + env_at(p, r, m.rough * 0.5) * 2.0 + env_at(p, normalize(r + t * s), m.rough)) * 0.25;
+    // the studio smears along the frame; the far backdrop is looked up once
+    envc = (env(normalize(r - t * s), m.rough) + env(r, m.rough * 0.5) * 2.0 + env(normalize(r + t * s), m.rough)) * 0.25 + backdrop_refl(p, r, m.rough);
   } else {
     envc = env_at(p, r, m.rough);
   }
@@ -678,16 +699,19 @@ fn backdrop_uv(p: vec3<f32>) -> vec2<f32> {
   return vec2<f32>(q.x / aspect + 0.5, q.y + 0.5);
 }
 
-// What a reflection sees: the studio, plus the backdrop when the ray reaches it (blurred toward its mean when rough).
-fn env_at(p: vec3<f32>, d: vec3<f32>, rough: f32) -> vec3<f32> {
-  var c = env(d, rough);
+// The backdrop as a reflection sees it (blurred toward its mean when rough; skipped when very rough).
+fn backdrop_refl(p: vec3<f32>, d: vec3<f32>, rough: f32) -> vec3<f32> {
   let t = backdrop_t(p, d);
-  if (t > 0.0) {
-    let b = background(backdrop_uv(p + d * t));
-    let mean = g.bg_a.rgb + 0.35 * (g.bg_b.rgb + g.bg_c.rgb + g.bg_d.rgb);
-    c += mix(b, mean, clamp(rough * 2.5, 0.0, 1.0)) * 0.9;
-  }
-  return c;
+  if (t <= 0.0) { return vec3<f32>(0.0); }
+  let mean = g.bg_a.rgb + 0.35 * (g.bg_b.rgb + g.bg_c.rgb + g.bg_d.rgb);
+  let k = clamp(rough * 2.5, 0.0, 1.0);
+  if (k > 0.99) { return mean * 0.9; }
+  return mix(background(backdrop_uv(p + d * t)), mean, k) * 0.9;
+}
+
+// What a reflection sees: the studio, plus the backdrop when the ray reaches it.
+fn env_at(p: vec3<f32>, d: vec3<f32>, rough: f32) -> vec3<f32> {
+  return env(d, rough) + backdrop_refl(p, d, rough);
 }
 
 fn background(uv: vec2<f32>) -> vec3<f32> {

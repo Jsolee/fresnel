@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 fn usage() -> ! {
     eprintln!(
-        "Fresnel — 3D device mockups & promo videos\n\n  fresnel [scene.json]              open the editor\n  fresnel render <scene.json> <out.mp4|out.png> [--time s]\n  fresnel capture <url> [phone|tablet|desktop] [steps-json] [--full]\n  fresnel record <url> [phone|tablet|desktop] <steps-json> [--setup steps-json]\n  fresnel mcp                       MCP server on stdio"
+        "Fresnel — 3D device mockups & promo videos\n\n  fresnel [scene.json]              open the editor\n  fresnel render <scene.json> <out.mp4|out.png> [--time s]\n  fresnel check <scene.json> [--fix]   review a scene; --fix repairs it in place\n  fresnel storyboard <scene.json> <out.png>\n  fresnel capture-app <app name> [seconds]\n  fresnel capture <url> [phone|tablet|desktop] [steps-json] [--full]\n  fresnel record <url> [phone|tablet|desktop] <steps-json> [--setup steps-json]\n  fresnel mcp                       MCP server on stdio"
     );
     std::process::exit(2)
 }
@@ -78,10 +78,34 @@ fn main() {
             let secs = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(0.0);
             println!("{}", media::capture_mac_app(app, secs).unwrap_or_else(|e| fail(e)).display());
         }
+        Some("storyboard") => {
+            let (Some(sp), Some(out)) = (args.get(1), args.get(2)) else { usage() };
+            let sc = load(sp);
+            let mut r = render::Renderer::headless().unwrap_or_else(|e| fail(e));
+            let img = export::storyboard(&mut r, &sc).unwrap_or_else(|e| fail(e));
+            img.save(out).unwrap_or_else(|e| fail(e.to_string()));
+            println!("{out}");
+        }
         Some("check") => {
             let Some(sp) = args.get(1) else { usage() };
             let sc = load(sp);
             let mut r = render::Renderer::headless().unwrap_or_else(|e| fail(e));
+            if args.iter().any(|a| a == "--fix") {
+                let (fixed, done, left) = check::fix(&mut r, &sc);
+                for f in &done {
+                    println!("fixed · {f}");
+                }
+                for f in &left {
+                    println!("· {f}");
+                }
+                if !done.is_empty() {
+                    std::fs::write(sp, serde_json::to_string_pretty(&fixed).unwrap_or_default() + "\n").unwrap_or_else(|e| fail(e.to_string()));
+                    println!("Saved {sp}");
+                } else if left.is_empty() {
+                    println!("No problems found.");
+                }
+                return;
+            }
             let found = check::check(&mut r, &sc);
             if found.is_empty() {
                 println!("No problems found.");

@@ -24,6 +24,7 @@ const SETS: [&str; 6] = ["void", "cyc", "plinth", "arch", "blocks", "orbs"];
 const LIGHTS: [&str; 6] = ["keynote", "studio", "spotlight", "neon", "sunset", "daylight"];
 const GRADES: [&str; 7] = ["neutral", "warm", "cool", "teal-orange", "mono", "punch", "matte"];
 const TRANSITIONS: [&str; 8] = ["cut", "dissolve", "whip", "whip-left", "zoom", "blur", "flash", "dip"];
+const DEVICE_MOVES: [&str; 9] = ["", "turn", "spin", "rise", "drop", "tilt", "slide-in", "slide-out", "settle"];
 const MOVES: [&str; 11] = ["", "push", "pull", "orbit", "orbit-left", "rise", "descend", "drift", "dolly-zoom", "reveal", "spiral"];
 const SIZES: [(&str, &str); 5] = [("story", "Story 9:16"), ("post", "Post 4:5"), ("square", "Square 1:1"), ("landscape", "Landscape 16:9"), ("4k", "Story 4K")];
 
@@ -722,6 +723,17 @@ fn shot_ui(ui: &mut Ui, shot: &mut Shot, si: usize) {
                 track(ui, "Lid", &mut d.lid, 0.0..=180.0, 0.5);
             }
             track(ui, "Zoom", &mut d.zoom, 1.0..=6.0, 0.01);
+            ui.horizontal(|ui| {
+                ui.label("Move");
+                egui::ComboBox::from_id_salt(("dmove", si, i)).selected_text(if d.motion.is_empty() { "none" } else { d.motion.as_str() }).width(96.0).show_ui(ui, |ui| {
+                    for m in DEVICE_MOVES {
+                        ui.selectable_value(&mut d.motion, m.into(), if m.is_empty() { "none" } else { m });
+                    }
+                });
+                if !d.motion.is_empty() {
+                    ui.add(DragValue::new(&mut d.amount).speed(0.02).range(0.0..=3.0).prefix("× "));
+                }
+            });
             ui.add(egui::Slider::new(&mut d.float, 0.0..=2.0).text("float"));
             ui.add(egui::Slider::new(&mut d.brightness, 0.2..=1.6).text("brightness"));
         });

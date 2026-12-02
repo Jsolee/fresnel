@@ -4,7 +4,7 @@
 
 use crate::media;
 use crate::render::{self, Renderer};
-use crate::scene::{Overlay, Scene};
+use crate::scene::{Overlay, Scene, Track};
 use glam::Vec3;
 
 type Rect = [f32; 4]; // x0, y0, x1, y1 in pixels
@@ -36,16 +36,71 @@ fn title_rect(o: &Overlay, w: f32, h: f32) -> Option<Rect> {
     Some([x0 + pad, y0 + pad, x0 + sw - pad, y0 + sh - pad])
 }
 
-/// Findings, one line each, most useful first. An empty list means the scene looks clean.
+/// What `fix` does about a finding.
+#[derive(Clone, Copy)]
+enum Fix {
+    None,
+    Wider(usize),
+    Closer(usize),
+    TitleY(usize, usize, f32),
+    TitleSize(usize, usize),
+    TitleColor(usize, usize, &'static str),
+}
+
+/// Findings, one line each. An empty list means the scene looks clean.
 pub fn check(r: &mut Renderer, scene: &Scene) -> Vec<String> {
+    review(r, scene).into_iter().map(|f| f.0).collect()
+}
+
+fn scale(t: &mut Track, k: f32) {
+    match t {
+        Track::Const(v) => *v *= k,
+        Track::Range(r) => r.iter_mut().for_each(|v| *v *= k),
+        Track::Keys(ks) => ks.iter_mut().for_each(|p| p[1] *= k),
+    }
+}
+
+/// Repairs what it can (camera distance, title position, size and color) and reviews again, up to
+/// three times. Returns the fixed scene, what was fixed and what is left for a human.
+pub fn fix(r: &mut Renderer, scene: &Scene) -> (Scene, Vec<String>, Vec<String>) {
+    let mut s = scene.clone();
+    let mut done = vec![];
+    for pass in 0..4 {
+        let found = review(r, &s);
+        if pass == 3 || found.iter().all(|f| matches!(f.1, Fix::None)) {
+            return (s, done, found.into_iter().map(|f| f.0).collect());
+        }
+        let mut camera = std::collections::HashMap::new();
+        for (msg, f) in found {
+            match f {
+                Fix::None => continue,
+                Fix::Wider(si) => _ = camera.insert(si, 1.1),
+                Fix::Closer(si) => _ = *camera.entry(si).or_insert(0.88),
+                Fix::TitleY(si, oi, dy) => {
+                    let o = &mut s.shots[si].overlays[oi];
+                    o.y = (o.y + dy).clamp(0.04, 0.96);
+                }
+                Fix::TitleSize(si, oi) => s.shots[si].overlays[oi].size *= 0.88,
+                Fix::TitleColor(si, oi, c) => s.shots[si].overlays[oi].color = c.into(),
+            }
+            done.push(msg);
+        }
+        for (si, k) in camera {
+            scale(&mut s.shots[si].camera.distance, k);
+        }
+    }
+    unreachable!()
+}
+
+fn review(r: &mut Renderer, scene: &Scene) -> Vec<(String, Fix)> {
     let (w, h) = scene.dims();
     let (wf, hf) = (w as f32, h as f32);
     let story = hf / wf > 1.7;
-    let mut out: Vec<String> = vec![];
+    let mut out = vec![];
     let mut seen = std::collections::HashSet::new();
-    let mut note = |si: usize, t: f32, key: String, msg: String| {
+    let mut note = |si: usize, t: f32, key: String, msg: String, fix: Fix| {
         if seen.insert((si, key)) {
-            out.push(format!("shot {} at {:.1} s: {msg}", si + 1, t));
+            out.push((format!("shot {} at {:.1} s: {msg}", si + 1, t), fix));
         }
     };
     // a smaller, faster copy of the scene to look at what sits behind the titles
@@ -76,21 +131,26 @@ pub fn check(r: &mut Renderer, scene: &Scene) -> Vec<String> {
                     }
                 }
                 if !b[0].is_finite() {
-                    note(si, t, format!("behind{di}"), format!("device {} is behind the camera", di + 1));
+                    note(si, t, format!("behind{di}"), format!("device {} is behind the camera", di + 1), Fix::None);
                     continue;
                 }
-                // a close-up crops the device on purpose
+                // a close-up crops the device on purpose, and so does a device move on its way in or out
                 let close_up = b[3] - b[1] > hf * 0.7;
+                let moving = match dev.motion.as_str() {
+                    "rise" | "drop" | "slide-in" => u < 0.5,
+                    "slide-out" => u > 0.5,
+                    _ => false,
+                };
                 let (mx, my) = (wf * 0.04, hf * 0.04);
-                if !close_up {
+                if !close_up && !moving {
                     for (side, over) in [("left", -b[0] > mx), ("right", b[2] - wf > mx), ("top", -b[1] > my), ("bottom", b[3] - hf > my)] {
                         if over {
-                            note(si, t, format!("cut{di}{side}"), format!("device {} runs off the {side} edge; pull back, lower `distance` or adjust `shift`", di + 1));
+                            note(si, t, format!("cut{di}{side}"), format!("device {} runs off the {side} edge; pull back, lower `distance` or adjust `shift`", di + 1), Fix::Wider(si));
                         }
                     }
                 }
-                if b[2] < 0.0 || b[0] > wf || b[3] < 0.0 || b[1] > hf {
-                    note(si, t, format!("out{di}"), format!("device {} is out of frame", di + 1));
+                if !moving && (b[2] < 0.0 || b[0] > wf || b[3] < 0.0 || b[1] > hf) {
+                    note(si, t, format!("out{di}"), format!("device {} is out of frame", di + 1), Fix::None);
                 }
                 // the hero phone's screen should be big enough to read
                 if di == 0 && m.scr[1] > 0.5 && m.scr[1] < 0.8 && dev.screen.is_some() {
@@ -99,7 +159,7 @@ pub fn check(r: &mut Renderer, scene: &Scene) -> Vec<String> {
                     if let (Some(a), Some(c)) = (top, bot) {
                         let frac = ((a.0 - c.0).powi(2) + (a.1 - c.1).powi(2)).sqrt() / hf;
                         if frac < 0.22 {
-                            note(si, t, "small".into(), format!("the screen fills only {:.0} % of the frame height: too small to read; move closer or `zoom` into the screen", frac * 100.0));
+                            note(si, t, "small".into(), format!("the screen fills only {:.0} % of the frame height: too small to read; move closer or `zoom` into the screen", frac * 100.0), Fix::Closer(si));
                         }
                     }
                 }
@@ -107,30 +167,32 @@ pub fn check(r: &mut Renderer, scene: &Scene) -> Vec<String> {
             }
 
             // titles
-            let shown: Vec<&Overlay> = shot.overlays.iter().filter(|o| o.layer != "back" && o.text.is_some() && local >= o.start && local <= o.end.unwrap_or(dur)).collect();
+            let shown: Vec<(usize, &Overlay)> = shot.overlays.iter().enumerate().filter(|(_, o)| o.layer != "back" && o.text.is_some() && local >= o.start && local <= o.end.unwrap_or(dur)).collect();
             if shown.is_empty() {
                 continue;
             }
             let mut pixels: Option<Vec<u8>> = None;
-            for o in shown {
+            for (oi, o) in shown {
                 let text = o.text.clone().unwrap_or_default();
                 let Some(rc) = title_rect(o, wf, hf) else { continue };
                 if o.point.is_none() {
                     for (di, b) in &boxes {
                         let area = (rc[2] - rc[0]) * (rc[3] - rc[1]);
                         if overlap(&rc, b) > area * 0.1 {
-                            note(si, t, format!("over{di}{text}"), format!("“{text}” overlaps device {}; move it (`y`) or the device (`shift`)", di + 1));
+                            // clear the device on the side the title is already on
+                            let dy = if rc[1] + rc[3] < b[1] + b[3] { (b[1] - rc[3]) / hf - 0.02 } else { (b[3] - rc[1]) / hf + 0.02 };
+                            note(si, t, format!("over{di}{text}"), format!("“{text}” overlaps device {}; move it (`y`) or the device (`shift`)", di + 1), Fix::TitleY(si, oi, dy));
                         }
                     }
                 }
                 if rc[0] < -2.0 || rc[2] > wf + 2.0 || rc[1] < -2.0 || rc[3] > hf + 2.0 {
-                    note(si, t, format!("edge{text}"), format!("“{text}” runs off the frame; shorten it or lower `size`"));
+                    note(si, t, format!("edge{text}"), format!("“{text}” runs off the frame; shorten it or lower `size`"), Fix::TitleSize(si, oi));
                 }
                 if story && rc[1] < hf * 0.07 {
-                    note(si, t, format!("top{text}"), format!("“{text}” sits under Instagram's top bar (keep y ≥ 0.08)"));
+                    note(si, t, format!("top{text}"), format!("“{text}” sits under Instagram's top bar (keep y ≥ 0.08)"), Fix::TitleY(si, oi, (hf * 0.08 - rc[1]) / hf));
                 }
                 if story && rc[3] > hf * 0.8 && !o.point.is_some() && rc[1] < hf * 0.95 {
-                    note(si, t, format!("bottom{text}"), format!("“{text}” sits under Instagram's caption area (keep it above y 0.78)"));
+                    note(si, t, format!("bottom{text}"), format!("“{text}” sits under Instagram's caption area (keep it above y 0.78)"), Fix::TitleY(si, oi, (hf * 0.78 - rc[3]) / hf));
                 }
                 // contrast against what is behind it, frame rendered without its titles
                 if pixels.is_none() {
@@ -155,12 +217,14 @@ pub fn check(r: &mut Renderer, scene: &Scene) -> Vec<String> {
                     }
                     if !lum.is_empty() {
                         lum.sort_by(|a, b| a.total_cmp(b));
-                        let bg = lum[lum.len() / 2];
                         let fg = luminance(crate::scene::color(&o.color));
+                        // judge against the busiest part behind it: the brightest areas under light text, the darkest under dark text
+                        let mid = lum[lum.len() / 2];
+                        let bg = lum[((lum.len() - 1) as f32 * if fg > mid { 0.85 } else { 0.15 }) as usize];
                         let ratio = (fg.max(bg) + 0.05) / (fg.min(bg) + 0.05);
                         let need = if o.size * wf / 1080.0 >= 0.03 * hf { 3.0 } else { 4.5 };
                         if ratio < need {
-                            note(si, t, format!("contrast{text}"), format!("“{text}” has {ratio:.1}:1 contrast against its background (needs {need}:1); change its color, darken the backdrop or move it"));
+                            note(si, t, format!("contrast{text}"), format!("“{text}” has {ratio:.1}:1 contrast against its background (needs {need}:1); change its color, darken the backdrop or move it"), Fix::TitleColor(si, oi, if bg > 0.18 { "#111114" } else { "#f5f5f7" }));
                         }
                     }
                 }

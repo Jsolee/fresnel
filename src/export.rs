@@ -72,6 +72,14 @@ pub fn render_video(r: &mut Renderer, scene: &Scene, out: &Path, progress: &mut 
     let frames = (dur * fps as f32).round().max(1.0) as u32;
     let deep = scene.codec.starts_with("prores");
     let mut enc = Encoder::with_plan(out, w, h, fps, &audio_plan(scene), dur, &scene.codec)?;
+    // ffmpeg is fed from its own thread so the GPU starts the next frame while this one is written
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(2);
+    let writer = std::thread::spawn(move || -> R<Encoder> {
+        for px in rx {
+            enc.frame(&px)?;
+        }
+        Ok(enc)
+    });
     r.deep = deep;
     let (tw, th) = (360, (360 * h / w).max(1));
     let mut sheet = RgbaImage::new(tw * 3, th * 2);
@@ -83,27 +91,60 @@ pub fn render_video(r: &mut Renderer, scene: &Scene, out: &Path, progress: &mut 
             r.deep = false;
         }
         done?;
-        let (px, px8) = if deep {
-            let p = r.read_pixels16()?;
-            let p8: Vec<u8> = p.chunks(2).map(|b| b[1]).collect();
-            (p, p8)
-        } else {
-            let p = r.read_pixels()?;
-            (p.clone(), p)
-        };
+        let px = if deep { r.read_pixels16()? } else { r.read_pixels()? };
         if let Some(i) = picks.iter().position(|&p| p == f) {
+            let px8 = if deep { px.chunks(2).map(|b| b[1]).collect() } else { px.clone() };
             let img = RgbaImage::from_raw(w, h, px8).ok_or("bad frame")?;
             let small = imageops::resize(&img, tw, th, imageops::FilterType::Triangle);
             imageops::overlay(&mut sheet, &small, (i as u32 % 3 * tw) as i64, (i as u32 / 3 * th) as i64);
         }
-        enc.frame(&px)?;
+        if tx.send(px).is_err() {
+            r.deep = false;
+            return Err(writer.join().ok().and_then(|e| e.err()).unwrap_or_else(|| "the encoder stopped".into()));
+        }
         if f % 10 == 0 {
             progress(f as f32 / frames as f32);
         }
     }
     r.deep = false;
-    enc.finish()?;
+    drop(tx);
+    writer.join().map_err(|_| "the encoder thread panicked")??.finish()?;
     progress(1.0);
+    Ok(sheet)
+}
+
+/// The whole film on one sheet: a row per shot (its start, middle and end) under its timing,
+/// transition and moves, to judge the edit before rendering it.
+pub fn storyboard(r: &mut Renderer, scene: &Scene) -> R<RgbaImage> {
+    let (w, h) = scene.dims();
+    let tw = 420;
+    let th = (tw * h / w).max(2) & !1;
+    let (gap, label) = (14, 42);
+    let n = scene.shots.len() as u32;
+    let mut sheet = RgbaImage::from_pixel(gap + 3 * (tw + gap), gap + n * (label + th + gap), image::Rgba([14, 14, 16, 255]));
+    let font = scene::Overlay { color: "#c9c9ce".into(), weight: 500.0, ..Default::default() };
+    for (si, shot) in scene.shots.iter().enumerate() {
+        // + 0.0 turns a -0.0 start into 0.0 for the label
+        let (start, dur) = (scene.shot_start(si) + 0.0, scene.shot_dur(si));
+        let mut info = vec![format!("{}", si + 1), format!("{start:.1}–{:.1} s", start + dur)];
+        if si > 0 && !shot.transition.is_empty() {
+            info.push(format!("in: {}", shot.transition));
+        }
+        if !shot.camera.motion.is_empty() {
+            info.push(format!("camera: {}", shot.camera.motion));
+        }
+        for d in shot.devices.iter().filter(|d| !d.motion.is_empty()) {
+            info.push(format!("{}: {}", d.model, d.motion));
+        }
+        let y = gap + si as u32 * (label + th + gap);
+        let (txt, _) = media::text_image(&info.join("   ·   "), &font, 22.0, (3 * tw) as f32)?;
+        imageops::overlay(&mut sheet, &txt, gap as i64, y as i64);
+        for (i, u) in [0.08, 0.5, 0.92].into_iter().enumerate() {
+            r.render_ex(scene, start + u * dur, tw, th, 2, 1, 0.0)?;
+            let img = RgbaImage::from_raw(tw, th, r.read_pixels()?).ok_or("bad frame")?;
+            imageops::overlay(&mut sheet, &img, (gap + i as u32 * (tw + gap)) as i64, (y + label) as i64);
+        }
+    }
     Ok(sheet)
 }
 

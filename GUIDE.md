@@ -13,7 +13,8 @@ Fresnel renders premium 3D device mockups (iPhone 17 Pro, Pixel, iPad Pro, MacBo
    - `brand` saves the brand kit (colors, logo, url, tagline, font, LUT, music); `list_templates` then comes back already in the brand.
 2. **Pick a template** with `list_templates` and replace every `screen` placeholder with capture paths (absolute, `~/…`, or a bare file name from `~/Movies/Fresnel/captures`).
 3. **Preview stills** with `render_image` at 2–3 key times (start, middle, end of the key shot). Look at them critically, adjust, repeat.
-   Then call **`check`**: it reviews every shot like a director at the monitor (devices cut by the frame, a screen too small to read, titles over a device, under Instagram's bars or without enough contrast). Fix what it reports before rendering.
+   Call **`storyboard`** to see the whole film on one image (start, middle and end of every shot, with its timing, transition and moves) and judge the pacing.
+   Then call **`check`**: it reviews every shot like a director at the monitor (devices cut by the frame, a screen too small to read, titles over a device, under Instagram's bars or without enough contrast against the brightest part behind them). With `fix: true` it moves the camera and the titles, shrinks or recolors them, reviews again and returns the fixed scene: render that one. Fix by hand whatever it lists as left.
 4. **Render** with `render_video` (`draft: true` first for a quick motion check). A cinematic render at 60 fps takes a few minutes per 15 s of 9:16 video: if it does not finish within the call you get a job id, then call `render_status` until it returns the mp4. Videos land in `~/Movies/Fresnel/renders`, with the scene JSON saved next to them.
 5. **Deliver.** `render_video` with `formats: ["story","post","landscape"]` renders every size from one scene (titles keep their size relative to the frame) and `versions: [6, 15]` adds cut-downs that keep the opening and the end card. For a client master set `"codec": "prores"` (10-bit ProRes 422 HQ .mov) or `"prores4444"`.
 6. `open_in_app` opens the scene in the Mac editor for hand tweaks.
@@ -29,7 +30,7 @@ Fresnel renders premium 3D device mockups (iPhone 17 Pro, Pixel, iPad Pro, MacBo
   "audio": "~/Music/track.mp3", // optional music, faded out at the end
   "bpm": 96,                // optional: with `beats` on each shot, every cut lands on the beat of the music
   "sync": true,             // find the music's tempo and first beat: fills bpm and `audio_start` (seconds into the track)
-  "sfx": true,              // built-in sound design: whoosh on whips and zooms, swell on dissolves, a low hit on cuts
+  "sfx": true,              // built-in sound design, synthesised: a panned whoosh on whips and zooms, a rising swell on dissolves, a sub hit on cuts
   "sounds": [{ "file": "~/sfx/tap.wav", "at": 3.2, "gain": 0.6 }],
   "codec": "h264",          // h264 (social) · prores (10-bit 422 HQ master) · prores4444
   "background": { ... },
@@ -137,6 +138,7 @@ Orbits `target`. Units: an iPhone is 1.5 tall and 0.72 wide; a MacBook is 3.1 wi
 | `float` | 0 | gentle idle hover (0–1). Use 0.5–1 for floating phones |
 | `brightness` | 1 | screen brightness |
 | `zoom`, `zoom_at` | 1, `[0.5,0.5]` | magnify part of the screen (`zoom` is a track, `zoom_at` the point on the screen, 0..1 from the top left): push into one button or number of the UI |
+| `move`, `amount` | none, 1 | a ready-made device move that lands on `position`/`rotation` at the end of the shot: `turn` (half turn from its back), `spin` (full turn), `rise` / `drop` (enters from below / above, tipping as it comes), `tilt` (tips up into place), `slide-in` (from the left, turning), `slide-out` (leaves to the right), `settle` (a small push and turn into rest). Follows the shot's `ease`; pairs well with a still camera or a slow `drift` |
 
 ### overlay (text or image)
 | field | default | notes |

@@ -14,7 +14,7 @@ Fresnel puts real screenshots and recordings of your live app into 3D devices, l
 - **A background with weight.** A giant Fresnel lens whose facets catch a circling light, drifting aurora fields, stage beams, or the app's logo huge behind the phone, changing from shot to shot.
 - **Cinematic light.** A spot key with falloff and visible haze, colored rim lights, a wash on the wall, and six setups (keynote, studio, spotlight, neon, sunset, daylight), plus a glint: a strip light that sweeps across the glass once per shot. Motion blur, smooth bokeh, color grades that never touch the app's screen.
 - **A camera that knows the moves.** One word per shot: `push`, `pull`, `orbit`, `rise`, `drift`, `dolly-zoom`, `reveal`, `spiral`, on a product-film ease. Shots enter by `dissolve`, `whip`, `zoom`, focus pull, flash or dip, and with a `bpm` every cut lands on the beat. Titles rise word by word out of a blur, like a keynote.
-- **A director's eye.** Lights that come up, rack focus, zooms into the UI with callouts, titles huge behind the phone, brushed titanium and an HDRI studio, AgX tone mapping and the brand's LUT. A `check` pass flags cropped devices, unreadable screens and titles without contrast before anything renders.
+- **A director's eye.** Lights that come up, rack focus, zooms into the UI with callouts, titles huge behind the phone, brushed titanium and an HDRI studio, AgX tone mapping and the brand's LUT. A `check` pass flags cropped devices, unreadable screens and titles without contrast before anything renders, and repairs what it can; a storyboard shows the whole edit on one image.
 - **Directed from a chat.** Claude reads the guide, fills a template with the brand kit, checks stills and renders the cut: on the beat of the music with sound design, in every format and cut-down, as an H.264 for social or a 10-bit ProRes master.
 - **On your Mac.** Rust and Metal. About 2 minutes for a 16 s 1080 × 1920 film at 60 fps, and 0.3 s for a still, with 8 samples a frame on an M4. No uploads, no watermark.
 
@@ -57,7 +57,8 @@ Then ask: *"Make a 15-second Apple-style ad for yourapp.com: record the sign-up 
 | `capture_simulator` | Screenshot or record the booted iOS Simulator |
 | `capture_mac_app` | Screenshot or record a Mac app's window |
 | `brand` | Save the brand kit that templates are filled with |
-| `check` | Review a scene before rendering and list what to fix |
+| `check` | Review a scene before rendering; with `fix` it repairs what it can |
+| `storyboard` | The whole film on one image, a row per shot |
 | `render_image` | Render a still and return it for review |
 | `render_video` | Render the mp4 on a background thread; short renders return the file and a contact sheet |
 | `render_status` | Wait for a longer render and return its result |

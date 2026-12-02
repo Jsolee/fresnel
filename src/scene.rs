@@ -312,6 +312,11 @@ pub struct Device {
     pub zoom: Track,
     /// Centre of the zoom on the screen, 0..1 (y from the top).
     pub zoom_at: [f32; 2],
+    /// A device move on top of the tracks, landing on them at the end of the shot: turn | spin | rise | drop | tilt | slide-in | slide-out | settle
+    #[serde(rename = "move", skip_serializing_if = "String::is_empty")]
+    pub motion: String,
+    /// Strength of `move` (1 = standard).
+    pub amount: f32,
 }
 
 impl Default for Device {
@@ -329,6 +334,8 @@ impl Default for Device {
             brightness: 1.0,
             zoom: Track::Const(1.0),
             zoom_at: [0.5, 0.5],
+            motion: String::new(),
+            amount: 1.0,
         }
     }
 }
@@ -668,6 +675,39 @@ impl Device {
     pub fn eval(&self, u: f32, ease: &str, time: f32, seed: f32) -> DevState {
         let mut pos = self.position.at(u, ease);
         let mut r = self.rotation.at(u, ease);
+        let a = self.amount;
+        let e = ease_fn(ease, u);
+        let from = |x: f32| a * x * (1.0 - e);
+        match self.motion.as_str() {
+            "turn" => r.y += from(-180.0),
+            "spin" => r.y += from(-360.0),
+            "rise" => {
+                pos.y += from(-2.0);
+                r.x += from(18.0);
+            }
+            "drop" => {
+                pos.y += from(2.0);
+                r.x += from(-18.0);
+            }
+            "tilt" => {
+                r.x += from(-28.0);
+                r.y += from(-12.0);
+            }
+            "slide-in" => {
+                pos.x += from(-1.8);
+                r.y += from(-40.0);
+            }
+            "slide-out" => {
+                pos.x += a * 1.8 * e;
+                r.y += a * 40.0 * e;
+            }
+            "settle" => {
+                pos.z += from(-0.6);
+                r.y += from(14.0);
+                r.x += from(-6.0);
+            }
+            _ => {}
+        }
         if self.float > 0.0 {
             let ph = time * std::f32::consts::TAU / 5.0 + seed * 1.7;
             pos.y += self.float * 0.05 * ph.sin();
@@ -763,6 +803,9 @@ mod tests {
         let s: Scene = serde_json::from_str(r#"{"bpm":120,"shots":[{"beats":4},{"duration":1.5,"camera":{"move":"push"}}]}"#).unwrap();
         assert_eq!((s.shot_dur(0), s.duration(), s.locate(2.5)), (2.0, 3.5, (1, 0.5)));
         assert_eq!(s.shots[1].camera.motion, "push");
+        let d: Device = serde_json::from_str(r#"{"move":"turn","rotation":[0,20,0]}"#).unwrap();
+        let yaw = |u: f32| d.eval(u, "linear", 0.0, 0.0).rot.to_euler(EulerRot::YXZ).0.to_degrees();
+        assert!((yaw(0.0) + 160.0).abs() < 0.1 && (yaw(1.0) - 20.0).abs() < 0.1);
         // push-in: farther at the start, closer at the end
         let c = &s.shots[1].camera;
         assert!(c.eval(0.0, "cine", 0.0, [0.0, 0.0, 1.0]).distance > c.eval(1.0, "cine", 0.0, [0.0, 0.0, 1.0]).distance);

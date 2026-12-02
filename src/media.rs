@@ -467,24 +467,112 @@ pub fn tempo(x: &[f32], sr: f32) -> Option<(f32, f32)> {
     Some((((60.0 * fr / period) * 10.0).round() / 10.0, first))
 }
 
-/// The built-in sounds, synthesised once with ffmpeg: whoosh, swell, hit.
-pub fn sfx_file(name: &str) -> R<PathBuf> {
-    let dir = scene::workdir(".sfx");
-    let out = dir.join(format!("{name}.wav"));
-    if out.exists() {
-        return Ok(out);
+/// Topology-preserving state-variable filter (Cytomic): returns (low-pass, band-pass).
+#[derive(Default)]
+struct Svf(f32, f32);
+
+impl Svf {
+    fn run(&mut self, x: f32, fc: f32, q: f32) -> (f32, f32) {
+        let g = (std::f32::consts::PI * fc.clamp(20.0, 20000.0) / SFX_RATE).tan();
+        let a1 = 1.0 / (1.0 + g * (g + 1.0 / q));
+        let v1 = a1 * self.0 + g * a1 * (x - self.1);
+        let v2 = self.1 + g * v1;
+        self.0 = 2.0 * v1 - self.0;
+        self.1 = 2.0 * v2 - self.1;
+        (v2, v1)
     }
-    let (src, af) = match name {
-        "whoosh" => ("anoisesrc=color=pink:d=0.7:a=0.9", "highpass=f=380,lowpass=f=4200,afade=t=in:d=0.42:curve=exp,afade=t=out:st=0.42:d=0.28:curve=exp,volume=1.3"),
-        "swell" => ("anoisesrc=color=brown:d=1.0:a=0.8", "lowpass=f=900,afade=t=in:d=0.7:curve=qsin,afade=t=out:st=0.7:d=0.3,volume=0.9"),
-        _ => ("aevalsrc=0.9*sin(2*PI*(46+42*exp(-12*t))*t)*exp(-7*t):d=0.6", "lowpass=f=600,volume=1.1"),
+}
+
+const SFX_RATE: f32 = 48000.0;
+
+/// The built-in sounds as stereo samples. Each peaks where `export::audio_plan` expects the cut:
+/// the whoosh at 0.42 s, the swell at 0.6 s, the hit at once.
+fn synth(name: &str) -> (Vec<f32>, Vec<f32>) {
+    use std::f32::consts::{FRAC_PI_2, TAU};
+    let mut seed = 0x9E37_79B9u32;
+    let mut noise = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed as f32 / u32::MAX as f32 * 2.0 - 1.0
     };
-    let ok = Command::new("ffmpeg")
-        .args(["-v", "error", "-y", "-f", "lavfi", "-i", src, "-af", af, "-ar", "48000", "-ac", "2"])
-        .arg(&out)
-        .status()
-        .map_err(|e| format!("ffmpeg: {e}"))?;
-    if ok.success() { Ok(out) } else { Err(format!("could not make the {name} sound")) }
+    let dur = match name {
+        "whoosh" => 0.8,
+        "swell" => 1.2,
+        _ => 0.9,
+    };
+    let n = (dur * SFX_RATE) as usize;
+    let (mut l, mut r) = (vec![0.0; n], vec![0.0; n]);
+    let (mut f1, mut f2, mut f3, mut f4) = (Svf::default(), Svf::default(), Svf::default(), Svf::default());
+    let (mut brown, mut phase) = ([0.0f32; 2], 0.0f32);
+    for i in 0..n {
+        let t = i as f32 / SFX_RATE;
+        let (a, b) = (noise(), noise());
+        let (sl, sr) = match name {
+            "whoosh" => {
+                // air rushing past the lens: noise through a resonant band that sweeps up into the cut and away, panned across
+                let env = if t < 0.42 { (t / 0.42).powi(3) } else { (-(t - 0.42) * 10.0).exp() };
+                let fc = 220.0 + 3400.0 * env;
+                let s = f1.run(a, fc, 1.6).1 + 0.35 * f2.run(b, fc * 1.9, 2.5).1;
+                let pan = (t / dur * 1.2).min(1.0) * FRAC_PI_2;
+                (s * env * pan.cos(), s * env * pan.sin())
+            }
+            "swell" => {
+                // a reversed bloom: brown noise and an open fifth rising under an opening filter
+                let env = if t < 0.6 { (t / 0.6).powi(2) } else { (-(t - 0.6) * 5.0).exp() };
+                for (c, x) in [a, b].into_iter().enumerate() {
+                    brown[c] = (brown[c] + 0.04 * x) * 0.995;
+                }
+                let tone = |d: f32| [110.0, 165.0, 220.0, 330.0].iter().map(|f| (TAU * (f + d) * t).sin()).sum::<f32>() * 0.12;
+                let fc = 250.0 + 2600.0 * env;
+                (f1.run(brown[0] * 4.0 + tone(0.0), fc, 0.9).0 * env, f2.run(brown[1] * 4.0 + tone(0.35), fc, 0.9).0 * env)
+            }
+            _ => {
+                // a sub drop with a transient on top, softly saturated
+                phase += TAU * (42.0 + 90.0 * (-t * 16.0).exp()) / SFX_RATE;
+                let sub = phase.sin() * (-t * 5.0).exp();
+                let click = (-t * 700.0).exp() * 0.6;
+                let bl = f3.run(a, 160.0, 0.8).0 * (-t * 8.0).exp() * 2.0;
+                let br = f4.run(b, 160.0, 0.8).0 * (-t * 8.0).exp() * 2.0;
+                ((1.5 * (sub + click * a + bl)).tanh(), (1.5 * (sub + click * b + br)).tanh())
+            }
+        };
+        (l[i], r[i]) = (sl, sr);
+    }
+    let peak = l.iter().chain(&r).fold(1e-6f32, |m, v| m.max(v.abs()));
+    for v in l.iter_mut().chain(r.iter_mut()) {
+        *v *= 0.9 / peak;
+    }
+    (l, r)
+}
+
+fn write_wav(path: &Path, l: &[f32], r: &[f32]) -> R<()> {
+    let data = (l.len() * 4) as u32;
+    let mut b = Vec::with_capacity(44 + data as usize);
+    b.extend(b"RIFF");
+    b.extend((36 + data).to_le_bytes());
+    b.extend(b"WAVEfmt ");
+    for v in [16u32, 1 | 2 << 16, SFX_RATE as u32, SFX_RATE as u32 * 4, 4 | 16 << 16] {
+        b.extend(v.to_le_bytes());
+    }
+    b.extend(b"data");
+    b.extend(data.to_le_bytes());
+    for (x, y) in l.iter().zip(r) {
+        for v in [x, y] {
+            b.extend(((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+        }
+    }
+    std::fs::write(path, b).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The built-in sounds (whoosh, swell, hit), synthesised once into the work folder.
+pub fn sfx_file(name: &str) -> R<PathBuf> {
+    let out = scene::workdir(".sfx").join(format!("{name}-2.wav"));
+    if !out.exists() {
+        let (l, r) = synth(name);
+        write_wav(&out, &l, &r)?;
+    }
+    Ok(out)
 }
 
 // ---------------------------------------------------------------- capture
@@ -636,6 +724,20 @@ pub fn status_strip(w: u32, bg: [u8; 3]) -> RgbaImage {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn sounds_peak_on_the_cut() {
+        let at_peak = |name: &str| {
+            let (l, r) = synth(name);
+            let i = l.iter().zip(&r).enumerate().max_by(|a, b| (a.1.0.abs() + a.1.1.abs()).total_cmp(&(b.1.0.abs() + b.1.1.abs()))).unwrap().0;
+            assert!(l.iter().chain(&r).all(|v| v.is_finite() && v.abs() <= 0.9001));
+            i as f32 / SFX_RATE
+        };
+        assert!((0.3..0.5).contains(&at_peak("whoosh")));
+        assert!((0.4..0.7).contains(&at_peak("swell")));
+        assert!(at_peak("hit") < 0.1);
+    }
     #[test]
     fn finds_tempo_and_first_beat() {
         // noise clicks at 120 bpm, the first one 0.13 s in
