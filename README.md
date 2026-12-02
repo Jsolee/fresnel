@@ -52,14 +52,14 @@ One word per shot, on a product-film ease. Shots cut by `dissolve`, `whip`, `zoo
 
 <table>
 <tr>
-<td align="center"><img src="docs/moves/reveal.webp" width="260" alt="Reveal: the camera swings round from behind the phone to its screen"><br><code>reveal</code></td>
-<td align="center"><img src="docs/moves/orbit.webp" width="260" alt="Orbit: a slow arc around the phone"><br><code>orbit</code></td>
-<td align="center"><img src="docs/moves/push.webp" width="260" alt="Push: a dolly in toward the screen"><br><code>push</code></td>
+<td align="center"><img src="docs/moves/reveal.webp" width="276" alt="Reveal: the camera swings round from behind the phone to its screen"><br><code>reveal</code></td>
+<td align="center"><img src="docs/moves/orbit.webp" width="276" alt="Orbit: a slow arc around the phone"><br><code>orbit</code></td>
+<td align="center"><img src="docs/moves/push.webp" width="276" alt="Push: a dolly in toward the screen"><br><code>push</code></td>
 </tr>
 <tr>
-<td align="center"><img src="docs/moves/dolly-zoom.webp" width="260" alt="Dolly zoom: the phone holds its size while the set behind it stretches"><br><code>dolly-zoom</code></td>
-<td align="center"><img src="docs/moves/spiral.webp" width="260" alt="Spiral: orbit, push and rise at once"><br><code>spiral</code></td>
-<td align="center"><img src="docs/moves/whip.webp" width="260" alt="Whip: a fast pan that smears into the next shot"><br><code>"transition": "whip"</code></td>
+<td align="center"><img src="docs/moves/dolly-zoom.webp" width="276" alt="Dolly zoom: the phone holds its size while the set behind it stretches"><br><code>dolly-zoom</code></td>
+<td align="center"><img src="docs/moves/spiral.webp" width="276" alt="Spiral: orbit, push and rise at once"><br><code>spiral</code></td>
+<td align="center"><img src="docs/moves/whip.webp" width="276" alt="Whip: a fast pan that smears into the next shot"><br><code>"transition": "whip"</code></td>
 </tr>
 </table>
 
