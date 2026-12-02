@@ -54,6 +54,7 @@ struct Globals {
     grade1: V4,
     fx: V4,
     trans: V4,
+    sweep: V4,
     devs: [DevU; 4],
 }
 
@@ -76,6 +77,7 @@ fn look(name: &str) -> Look {
         "spotlight" => Look { key: "#ffffff", key_i: 2.6, dir: [-0.3, 1.0, 0.6], dist: 6.5, cone: [24.0, 9.0], soft: 9.0, rims: [("#ffffff", 0.5), ("#ffffff", 0.7)], wash: ("#ffffff", 0.0), fill: ("#2c2c34", 0.03), haze: 0.22 },
         "neon" => Look { key: "#f3eaff", key_i: 0.8, dir: [0.25, 0.9, 0.8], dist: 7.0, cone: [36.0, 20.0], soft: 6.0, rims: [("#ff3d8b", 3.6), ("#3d6bff", 3.2)], wash: ("#8b3dff", 1.4), fill: ("#1a1024", 0.1), haze: 0.12 },
         "sunset" => Look { key: "#ffab66", key_i: 1.6, dir: [-0.85, 0.42, 0.35], dist: 9.0, cone: [50.0, 30.0], soft: 4.0, rims: [("#ffd2a8", 0.6), ("#8fb0ff", 0.9)], wash: ("#ff8a50", 0.6), fill: ("#3a4a78", 0.22), haze: 0.12 },
+        "keynote" => Look { key: "#ffffff", key_i: 1.1, dir: [0.15, 0.55, 1.0], dist: 7.0, cone: [40.0, 26.0], soft: 7.0, rims: [("#ffffff", 1.7), ("#ffffff", 2.0)], wash: ("#ffffff", 0.0), fill: ("#1c1c20", 0.05), haze: 0.0 },
         "daylight" => Look { key: "#ffffff", key_i: 1.0, dir: [-0.35, 1.0, 0.55], dist: 9.0, cone: [72.0, 45.0], soft: 3.0, rims: [("#ffffff", 0.5), ("#ffffff", 0.7)], wash: ("#ffffff", 0.12), fill: ("#e6eaf0", 0.34), haze: 0.0 },
         _ => Look { key: "#fff6ee", key_i: 1.0, dir: [-0.5, 0.8, 0.6], dist: 7.0, cone: [42.0, 28.0], soft: 6.0, rims: [("#ffffff", 0.6), ("#ffffff", 1.0)], wash: ("#ffffff", 0.0), fill: ("#c8ccd6", 0.18), haze: 0.0 },
     }
@@ -144,8 +146,9 @@ struct Media {
 }
 
 struct Sprite {
-    buf: wgpu::Buffer,
-    bg: wgpu::BindGroup,
+    /// one uniform buffer and bind group per draw: [0] the whole sprite, [1..] each word
+    draws: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
+    words: media::Words,
     w: f32,
     h: f32,
     _tex: wgpu::Texture,
@@ -186,7 +189,8 @@ pub struct Renderer {
 }
 
 const SPRITE_WGSL: &str = r#"
-struct S { rect: vec4<f32>, p: vec4<f32> };
+// rect: NDC quad; p: opacity, blur radius (uv); uv: texture rect on the quad; clip: uv rect that may show
+struct S { rect: vec4<f32>, p: vec4<f32>, uv: vec4<f32>, clip: vec4<f32> };
 @group(0) @binding(0) var<uniform> s: S;
 @group(0) @binding(1) var sm: sampler;
 @group(0) @binding(2) var st: texture_2d<f32>;
@@ -195,10 +199,24 @@ struct VO { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
   let c = vec2<f32>(f32(vi & 1u), f32((vi >> 1u) & 1u));
   var o: VO;
   o.pos = vec4<f32>(mix(s.rect.xy, s.rect.zw, c), 0.0, 1.0);
-  o.uv = c;
+  o.uv = mix(s.uv.xy, s.uv.zw, c);
   return o;
 }
-@fragment fn fs(in: VO) -> @location(0) vec4<f32> { return textureSampleLevel(st, sm, in.uv, 0.0) * s.p.x; }
+fn tap(uv: vec2<f32>) -> vec4<f32> {
+  let inside = all(uv >= s.clip.xy) && all(uv <= s.clip.zw);
+  return select(vec4<f32>(0.0), textureSampleLevel(st, sm, uv, 0.0), inside);
+}
+@fragment fn fs(in: VO) -> @location(0) vec4<f32> {
+  var c = tap(in.uv);
+  if (s.p.y > 0.0) {
+    for (var i = 0; i < 16; i++) {
+      let a = f32(i) * 2.39996;
+      c += tap(in.uv + vec2<f32>(cos(a), sin(a)) * sqrt((f32(i) + 0.5) / 16.0) * s.p.yz);
+    }
+    c /= 17.0;
+  }
+  return c * s.p.x;
+}
 "#;
 
 const PASSES: [&str; 6] = ["fs_scene", "fs_dof", "fs_bright", "fs_blur_h", "fs_blur_v", "fs_comp"];
@@ -460,44 +478,53 @@ impl Renderer {
     /// Like `render`, averaging `samples` jittered subframes spread over `shutter` of a frame (motion blur).
     pub fn render_ex(&mut self, scene: &Scene, t: f32, w: u32, h: u32, ss: u32, samples: u32, shutter: f32) -> R<()> {
         let ss = ss.clamp(1, 2);
-        let k = samples.clamp(1, 32);
         self.ensure_targets(w, h, ss);
         if scene.shots.is_empty() {
             return Err("scene has no shots".into());
         }
+        // whips and zooms get a longer shutter and more samples so the move smears like a real pan
+        let (mut k, mut shutter) = (samples.clamp(1, 32), shutter);
+        if k > 1 && (1..scene.shots.len()).any(|i| matches!(scene.shots[i].transition.as_str(), "whip" | "whip-left" | "zoom") && (t - scene.shot_start(i)).abs() < WHIP) {
+            k = k.max(16);
+            shutter = 1.0;
+        }
         let fps = scene.fps.clamp(1, 120) as f32;
         let total = scene.duration();
+        let mut first = true;
         for i in 0..k {
             let off = if k > 1 { (i as f32 + 0.5) / k as f32 - 0.5 } else { 0.0 };
             let tk = (t + off * shutter / fps).clamp(0.0, total);
-            let (mut g, slots, bg_key) = self.globals(scene, tk, t, w, h, ss);
-            g.fx = if k > 1 { [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5, 1.0 / k as f32, (80.0 / k as f32).max(16.0)] } else { [0.0, 0.0, 1.0, 80.0] };
-            self.queue.write_buffer(&self.ubuf, 0, bytemuck::bytes_of(&g));
-            let tg = self.targets.as_ref().unwrap();
-            let view_of = |k: Option<&String>| k.and_then(|k| self.media.get(k)).map(|m| &m.view).unwrap_or(&self.dummy);
-            let sv = |i: usize| view_of(slots.get(i).and_then(|s| s.as_ref()));
-            let d = &self.dummy;
-            let groups = [
-                self.bind([sv(0), sv(1), sv(2), sv(3), view_of(bg_key.as_ref())]),
-                self.bind([&tg.hdr.1, d, d, d, d]),
-                self.bind([&tg.dof.1, d, d, d, d]),
-            ];
-            let mut enc = self.device.create_command_encoder(&Default::default());
-            for (p, (out, clear)) in [(0, (&tg.hdr.1, true)), (1, (&tg.dof.1, true)), (6, (&tg.accum.1, i == 0))] {
-                let mut rp = begin(&mut enc, out, clear);
-                rp.set_pipeline(&self.pipes[p]);
-                rp.set_bind_group(0, &groups[p.min(2)], &[]);
-                rp.draw(0..3, 0..1);
+            for (si, local, weight, cam_off) in takes(scene, tk) {
+                let (mut g, slots, bg_key) = self.globals(scene, si, local, tk, t, w, h, ss, cam_off);
+                g.fx = if k > 1 { [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5, weight / k as f32, (80.0 / k as f32).max(16.0)] } else { [0.0, 0.0, weight, 80.0] };
+                self.queue.write_buffer(&self.ubuf, 0, bytemuck::bytes_of(&g));
+                let tg = self.targets.as_ref().unwrap();
+                let view_of = |k: Option<&String>| k.and_then(|k| self.media.get(k)).map(|m| &m.view).unwrap_or(&self.dummy);
+                let sv = |i: usize| view_of(slots.get(i).and_then(|s| s.as_ref()));
+                let d = &self.dummy;
+                let groups = [
+                    self.bind([sv(0), sv(1), sv(2), sv(3), view_of(bg_key.as_ref())]),
+                    self.bind([&tg.hdr.1, d, d, d, d]),
+                    self.bind([&tg.dof.1, d, d, d, d]),
+                ];
+                let mut enc = self.device.create_command_encoder(&Default::default());
+                for (p, (out, clear)) in [(0, (&tg.hdr.1, true)), (1, (&tg.dof.1, true)), (6, (&tg.accum.1, first))] {
+                    let mut rp = begin(&mut enc, out, clear);
+                    rp.set_pipeline(&self.pipes[p]);
+                    rp.set_bind_group(0, &groups[p.min(2)], &[]);
+                    rp.draw(0..3, 0..1);
+                }
+                self.queue.submit([enc.finish()]);
+                first = false;
             }
-            self.queue.submit([enc.finish()]);
         }
 
         // overlays, at the frame's own time
         let (si, local) = scene.locate(t);
         let shot = &scene.shots[si];
-        let dur = shot.duration.max(0.1);
+        let dur = scene.shot_dur(si);
         let fade = if scene.fade > 0.0 { ease_fn("smooth", (t / scene.fade).min((total - t) / scene.fade).clamp(0.0, 1.0)) } else { 1.0 };
-        let mut draws = vec![];
+        let mut draws: Vec<(String, usize)> = vec![];
         for o in &shot.overlays {
             let end = o.end.unwrap_or(dur);
             if local < o.start || local > end || (o.text.is_none() && o.image.is_none()) {
@@ -506,8 +533,8 @@ impl Renderer {
             let key = format!("{}|{w}", serde_json::to_string(o).unwrap_or_default());
             if !self.sprites.contains_key(&key) {
                 match media::overlay_image(o, w as f32) {
-                    Ok(img) => {
-                        let s = self.make_sprite(&img);
+                    Ok((img, words)) => {
+                        let s = self.make_sprite(&img, words);
                         self.sprites.insert(key.clone(), s);
                     }
                     Err(e) => {
@@ -517,9 +544,12 @@ impl Renderer {
                 }
             }
             let s = &self.sprites[&key];
-            let rect = overlay_rect(o, local, end, s.w, s.h, w as f32, h as f32);
-            self.queue.write_buffer(&s.buf, 0, bytemuck::cast_slice(&[rect[0], rect[1], rect[2], rect[3], rect[4] * fade, 0.0, 0.0, 0.0]));
-            draws.push(key);
+            for (slot, u) in overlay_draws(o, local, end, s, w as f32, h as f32, fade) {
+                if u[4] > 0.002 {
+                    self.queue.write_buffer(&s.draws[slot].0, 0, bytemuck::cast_slice(&u));
+                    draws.push((key.clone(), slot));
+                }
+            }
         }
 
         let tg = self.targets.as_ref().unwrap();
@@ -540,8 +570,8 @@ impl Renderer {
         if !draws.is_empty() {
             let mut rp = begin(&mut enc, &tg.out_view, false);
             rp.set_pipeline(&self.sprite_pipe);
-            for k in &draws {
-                rp.set_bind_group(0, &self.sprites[k].bg, &[]);
+            for (k, slot) in &draws {
+                rp.set_bind_group(0, &self.sprites[k].draws[*slot].1, &[]);
                 rp.draw(0..4, 0..1);
             }
         }
@@ -549,17 +579,17 @@ impl Renderer {
         Ok(())
     }
 
-    /// Uniforms for scene time `tk`; `t_frame` picks the video frame of screen recordings.
-    fn globals(&mut self, scene: &Scene, tk: f32, t_frame: f32, w: u32, h: u32, ss: u32) -> (Globals, Vec<Option<String>>, Option<String>) {
-        let (si, local) = scene.locate(tk);
+    /// Uniforms for shot `si` at `local` seconds (scene time `tk`); `t_frame` picks the video frame of screen recordings.
+    #[allow(clippy::too_many_arguments)]
+    fn globals(&mut self, scene: &Scene, si: usize, local: f32, tk: f32, t_frame: f32, w: u32, h: u32, ss: u32, cam_off: [f32; 3]) -> (Globals, Vec<Option<String>>, Option<String>) {
         let shot = &scene.shots[si];
-        let dur = shot.duration.max(0.1);
+        let dur = scene.shot_dur(si);
         let (u, ease) = (local / dur, shot.ease.as_str());
         let fps = scene.fps.clamp(1, 120) as f32;
         let frame_local = (t_frame - scene.shot_start(si)).max(0.0);
         let bg = shot.background.as_ref().unwrap_or(&scene.background);
         let fx = shot.effects.as_ref().unwrap_or(&scene.effects);
-        let cam = shot.camera.eval(u, ease, tk);
+        let cam = shot.camera.eval(u, ease, tk, cam_off);
         let (rw, rh) = ((w * ss) as f32, (h * ss) as f32);
 
         let mut g: Globals = bytemuck::Zeroable::zeroed();
@@ -637,15 +667,15 @@ impl Renderer {
         let on_plinth = matches!(fx.set.as_str(), "plinth" | "arch" | "blocks");
         let top = hbottom - fx.ground_gap;
         let floor = if on_plinth { top - 0.95 * hs } else { low - fx.ground_gap };
-        let mid = shot.camera.eval(0.5, ease, 0.0);
-        let reach = [0.0, 1.0].iter().map(|&uu| { let p = shot.camera.eval(uu, ease, 0.0).pos; glam::Vec2::new(p.x, p.z).length() }).fold(0.0f32, f32::max);
+        let mid = shot.camera.eval(0.5, ease, 0.0, [0.0, 0.0, 1.0]);
+        let reach = [0.0, 1.0].iter().map(|&uu| { let p = shot.camera.eval(uu, ease, 0.0, [0.0, 0.0, 1.0]).pos; glam::Vec2::new(p.x, p.z).length() }).fold(0.0f32, f32::max);
         let room = (reach + 3.0).max(8.0);
         g.set0 = [set_kind, room, floor, (room * 0.22).clamp(1.5, 4.0)];
 
         // lights
         let lk = look(&fx.lighting);
         // an explicit `light` direction wins over the preset's own
-        let custom_dir = fx.lighting == "studio" || fx.light != crate::scene::Effects::default().light || !["spotlight", "neon", "sunset", "daylight"].contains(&fx.lighting.as_str());
+        let custom_dir = fx.lighting == "studio" || fx.light != crate::scene::Effects::default().light || !["spotlight", "neon", "sunset", "daylight", "keynote"].contains(&fx.lighting.as_str());
         let kdir = Vec3::from(if custom_dir { fx.light } else { lk.dir }).normalize_or(Vec3::Y);
         let (dist, cone) = if set_kind > 0.0 { (lk.dist * hs.max(1.0), lk.cone) } else { (40.0, [80.0, 60.0]) };
         let kp = hc + kdir * dist;
@@ -706,32 +736,46 @@ impl Renderer {
                 "blur" => tr[0] = tr[0].max(bump(d, 0.32) * maxr),
                 "flash" => tr[1] = tr[1].max(bump(d, 0.14) * 0.9),
                 "dip" => tr[2] = tr[2].max(bump(d, 0.3)),
+                "zoom" => tr[0] = tr[0].max(bump(d, 0.12) * maxr * 0.6),
                 _ => {}
             }
         }
         g.trans = [tr[0], tr[1], tr[2], 1.0];
+        // glint: a tall strip light crossing the glass and frame once per shot, from the camera's left to its right
+        if fx.glint > 0.0 {
+            let p = ease_fn("cine", ((u - 0.1) / 0.75).clamp(0.0, 1.0));
+            let toward = (cam.pos - hc).normalize_or(Vec3::Z);
+            let d = (Quat::from_rotation_y((-30.0 + 60.0 * p).to_radians()) * toward + Vec3::Y * 0.12).normalize();
+            let on = (u * 8.0).min((1.0 - u) * 8.0).clamp(0.0, 1.0);
+            g.sweep = [d.x, d.y, d.z, fx.glint * on];
+        }
         (g, slots, bg_img.map(|b| b.0))
     }
 
-    fn make_sprite(&self, img: &image::RgbaImage) -> Sprite {
+    fn make_sprite(&self, img: &image::RgbaImage, words: media::Words) -> Sprite {
         let (tex, view) = Self::make_tex(&self.device, img.width(), img.height(), 1, wgpu::TextureFormat::Rgba8Unorm);
         self.upload(&tex, img, false);
-        let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: 32,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &self.sprite_bgl,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: buf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.samp) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&view) },
-            ],
-        });
-        Sprite { buf, bg, w: img.width() as f32, h: img.height() as f32, _tex: tex }
+        let draws = (0..=words.len())
+            .map(|_| {
+                let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: None,
+                    size: 64,
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                let bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout: &self.sprite_bgl,
+                    entries: &[
+                        wgpu::BindGroupEntry { binding: 0, resource: buf.as_entire_binding() },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.samp) },
+                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&view) },
+                    ],
+                });
+                (buf, bg)
+            })
+            .collect();
+        Sprite { draws, words, w: img.width() as f32, h: img.height() as f32, _tex: tex }
     }
 
     /// Tight RGBA8 (sRGB) pixels of the last rendered frame.
@@ -779,27 +823,101 @@ fn begin<'a>(enc: &'a mut wgpu::CommandEncoder, view: &'a wgpu::TextureView, cle
     })
 }
 
-/// NDC rect [x0, y0, x1, y1] and opacity of an animated overlay.
-fn overlay_rect(o: &Overlay, local: f32, end: f32, sw: f32, sh: f32, w: f32, h: f32) -> [f32; 5] {
-    let k = w / 1080.0;
-    let tin = ((local - o.start) / 0.6).clamp(0.0, 1.0);
-    let tout = if o.end.is_some() { ((end - local) / 0.4).clamp(0.0, 1.0) } else { 1.0 };
-    let (a_in, a_out) = (ease_fn("out", tin), ease_fn("smooth", tout));
-    let (mut dx, mut dy, mut scl, mut op) = (0.0, 0.0, 1.0, a_in * a_out);
+const WHIP: f32 = 0.2;
+const DISSOLVE: f32 = 0.5;
+
+/// What the lens sees at scene time `t`: (shot, local seconds, weight, camera offset [yaw°, pitch°, distance ×]).
+/// One take normally; two blended across a dissolve. Whips and zooms carry the camera through the cut.
+fn takes(scene: &Scene, t: f32) -> Vec<(usize, f32, f32, [f32; 3])> {
+    let (si, local) = scene.locate(t);
+    let n = scene.shots.len();
+    let left = scene.shot_dur(si) - local;
+    let mut off = [0.0f32, 0.0, 1.0];
+    if si + 1 < n {
+        let p = (1.0 - left / WHIP).clamp(0.0, 1.0).powi(3);
+        match scene.shots[si + 1].transition.as_str() {
+            "whip" => off[0] += 55.0 * p,
+            "whip-left" => off[0] -= 55.0 * p,
+            "zoom" => off[2] *= 1.0 - 0.55 * p,
+            "dissolve" if left < DISSOLVE / 2.0 => {
+                let a = ease_fn("smooth", (DISSOLVE / 2.0 - left) / DISSOLVE);
+                return vec![(si, local, 1.0 - a, off), (si + 1, 0.0, a, [0.0, 0.0, 1.0])];
+            }
+            _ => {}
+        }
+    }
+    if si > 0 {
+        let p = (1.0 - local / WHIP).clamp(0.0, 1.0).powi(3);
+        match scene.shots[si].transition.as_str() {
+            "whip" => off[0] -= 55.0 * p,
+            "whip-left" => off[0] += 55.0 * p,
+            "zoom" => off[2] *= 1.0 + 0.8 * p,
+            "dissolve" if local < DISSOLVE / 2.0 => {
+                let a = ease_fn("smooth", (DISSOLVE / 2.0 + local) / DISSOLVE);
+                return vec![(si - 1, scene.shot_dur(si - 1) + local, 1.0 - a, [0.0, 0.0, 1.0]), (si, local, a, off)];
+            }
+            _ => {}
+        }
+    }
+    vec![(si, local, 1.0, off)]
+}
+
+/// Draws of an animated overlay: (draw slot, uniform [NDC rect, opacity, blur u, blur v, 0, uv rect, clip rect]).
+fn overlay_draws(o: &Overlay, local: f32, end: f32, s: &Sprite, w: f32, h: f32, fade: f32) -> Vec<(usize, [f32; 16])> {
+    let px = o.size * w / 1080.0;
+    let a_out = if o.end.is_some() { ease_fn("smooth", ((end - local) / 0.45).clamp(0.0, 1.0)) } else { 1.0 };
+    let (out_blur, out_dy) = ((1.0 - a_out) * 0.15 * px, -(1.0 - a_out) * 0.2 * px);
+    let x0 = match o.align.as_str() {
+        "left" => o.x * w,
+        "right" => o.x * w - s.w,
+        _ => o.x * w - s.w / 2.0,
+    };
+    let y0 = o.y * h - s.h / 2.0;
+    let quad = |x: f32, y: f32, qw: f32, qh: f32, op: f32, blur: f32, uv: [f32; 4], clip: [f32; 4]| -> [f32; 16] {
+        let b = blur + out_blur;
+        [
+            x / w * 2.0 - 1.0, 1.0 - y / h * 2.0, (x + qw) / w * 2.0 - 1.0, 1.0 - (y + qh) / h * 2.0,
+            op * a_out * fade, b / s.w, b / s.h, 0.0,
+            uv[0], uv[1], uv[2], uv[3], clip[0], clip[1], clip[2], clip[3],
+        ]
+    };
+    const FULL: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
+    let since = local - o.start;
+    if matches!(o.anim.as_str(), "words" | "lines") && !s.words.is_empty() {
+        let lines = o.anim == "lines";
+        return s
+            .words
+            .iter()
+            .enumerate()
+            .map(|(i, b)| {
+                let order = if lines { b[4] } else { i as f32 };
+                let a = ease_fn("glide", ((since - order * o.stagger) / 0.85).clamp(0.0, 1.0));
+                let (bw, bh) = (b[2] - b[0], b[3] - b[1]);
+                let uv = [b[0] / s.w, b[1] / s.h, b[2] / s.w, b[3] / s.h];
+                let u = if lines {
+                    // the line rises into place inside its own box
+                    let sh = (1.0 - a) * bh / s.h;
+                    quad(x0 + b[0], y0 + b[1] + out_dy, bw, bh, (a * 4.0).min(1.0), 0.0, [uv[0], uv[1] - sh, uv[2], uv[3] - sh], uv)
+                } else {
+                    quad(x0 + b[0], y0 + b[1] + (1.0 - a) * 0.32 * px + out_dy, bw, bh, a, (1.0 - a) * 0.14 * px, uv, FULL)
+                };
+                (i + 1, u)
+            })
+            .collect();
+    }
+    let a_in = ease_fn("out", (since / 0.6).clamp(0.0, 1.0));
+    let g = ease_fn("glide", (since / 0.9).clamp(0.0, 1.0));
+    let (mut dx, mut dy, mut scl, mut op, mut blur) = (0.0, 0.0, 1.0, a_in, 0.0);
     match o.anim.as_str() {
-        "rise" => dy = (1.0 - a_in) * 50.0 * k - (1.0 - a_out) * 20.0 * k,
-        "pop" => scl = 0.8 + 0.2 * ease_fn("spring", tin),
-        "slide" => dx = -(1.0 - a_in) * 80.0 * k,
+        "rise" => dy = (1.0 - a_in) * 50.0 * w / 1080.0,
+        "blur" => (scl, op, blur) = (1.04 - 0.04 * g, g, (1.0 - g) * 0.35 * px),
+        "scale" => (scl, op) = (1.12 - 0.12 * g, g),
+        "pop" => scl = 0.8 + 0.2 * ease_fn("spring", (since / 0.6).clamp(0.0, 1.0)),
+        "slide" => dx = -(1.0 - a_in) * 80.0 * w / 1080.0,
         "none" => op = 1.0,
         _ => {}
     }
-    let (sw, sh) = (sw * scl, sh * scl);
-    let cx = o.x * w + dx;
-    let x0 = match o.align.as_str() {
-        "left" => cx,
-        "right" => cx - sw,
-        _ => cx - sw / 2.0,
-    };
-    let y0 = o.y * h + dy - sh / 2.0;
-    [x0 / w * 2.0 - 1.0, 1.0 - y0 / h * 2.0, (x0 + sw) / w * 2.0 - 1.0, 1.0 - (y0 + sh) / h * 2.0, op]
+    let (qw, qh) = (s.w * scl, s.h * scl);
+    let (cx, cy) = (x0 + s.w / 2.0 + dx, y0 + s.h / 2.0 + dy + out_dy);
+    vec![(0, quad(cx - qw / 2.0, cy - qh / 2.0, qw, qh, op, blur, FULL, FULL))]
 }

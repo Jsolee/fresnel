@@ -1,0 +1,69 @@
+{
+ "size": "720x900",
+ "fps": 30,
+ "quality": 3,
+ "background": {
+  "colors": [
+   "#0b0a08",
+   "#0b0a08"
+  ]
+ },
+ "effects": {
+  "set": "void",
+  "lighting": "keynote",
+  "ground": "floor",
+  "reflection": 0.1,
+  "shadow": 0.0,
+  "ground_gap": 0.5,
+  "dof": 2.5,
+  "bloom": 0.16,
+  "bloom_threshold": 0.75,
+  "vignette": 0.2,
+  "grain": 0.0,
+  "glint": 1.2,
+  "motion_blur": 0.5
+ },
+ "shots": [
+  {
+   "duration": 1.3,
+   "ease": "cine",
+   "camera": {
+    "yaw": [
+     -8,
+     4
+    ],
+    "pitch": 4,
+    "distance": 4.7,
+    "fov": 26
+   },
+   "devices": [
+    {
+     "model": "iphone",
+     "color": "black",
+     "screen": "bitllets-cat-1796161712023.png"
+    }
+   ]
+  },
+  {
+   "duration": 1.3,
+   "ease": "cine",
+   "transition": "whip",
+   "camera": {
+    "yaw": [
+     -6,
+     2
+    ],
+    "pitch": 4,
+    "distance": 4.7,
+    "fov": 26
+   },
+   "devices": [
+    {
+     "model": "iphone",
+     "color": "silver",
+     "screen": "bitllets-cat-1796163500294.png"
+    }
+   ]
+  }
+ ]
+}

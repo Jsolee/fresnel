@@ -18,12 +18,13 @@ const BONE: Color32 = Color32::from_rgb(0xf3, 0xf0, 0xea);
 const TUNGSTEN: Color32 = Color32::from_rgb(0xf5, 0xd4, 0xa1);
 const MODELS: [&str; 4] = ["iphone", "android", "ipad", "macbook"];
 const FINISHES: [&str; 9] = ["black", "silver", "white", "orange", "blue", "titanium", "green", "midnight", "pink"];
-const EASES: [&str; 7] = ["smooth", "ease", "linear", "in", "out", "expo", "spring"];
-const ANIMS: [&str; 5] = ["rise", "fade", "pop", "slide", "none"];
+const EASES: [&str; 9] = ["cine", "glide", "smooth", "ease", "linear", "in", "out", "expo", "spring"];
+const ANIMS: [&str; 9] = ["words", "lines", "blur", "rise", "scale", "fade", "pop", "slide", "none"];
 const SETS: [&str; 6] = ["void", "cyc", "plinth", "arch", "blocks", "orbs"];
-const LIGHTS: [&str; 5] = ["studio", "spotlight", "neon", "sunset", "daylight"];
+const LIGHTS: [&str; 6] = ["keynote", "studio", "spotlight", "neon", "sunset", "daylight"];
 const GRADES: [&str; 7] = ["neutral", "warm", "cool", "teal-orange", "mono", "punch", "matte"];
-const TRANSITIONS: [&str; 4] = ["cut", "blur", "flash", "dip"];
+const TRANSITIONS: [&str; 8] = ["cut", "dissolve", "whip", "whip-left", "zoom", "blur", "flash", "dip"];
+const MOVES: [&str; 11] = ["", "push", "pull", "orbit", "orbit-left", "rise", "descend", "drift", "dolly-zoom", "reveal", "spiral"];
 const SIZES: [(&str, &str); 5] = [("story", "Story 9:16"), ("post", "Post 4:5"), ("square", "Square 1:1"), ("landscape", "Landscape 16:9"), ("4k", "Story 4K")];
 
 pub fn run(path: PathBuf) -> eframe::Result {
@@ -112,7 +113,7 @@ fn mtime(p: &PathBuf) -> Option<SystemTime> {
 }
 
 fn blank_template() -> Scene {
-    let mut s: Scene = serde_json::from_str(mcp::TEMPLATES[0].2).unwrap_or_default();
+    let mut s: Scene = mcp::TEMPLATES.iter().find(|t| t.0 == "hero_orbit").and_then(|t| serde_json::from_str(t.2).ok()).unwrap_or_default();
     for sh in &mut s.shots {
         for d in &mut sh.devices {
             d.screen = None;
@@ -417,6 +418,7 @@ impl App {
                 combo(ui, "grade", &mut fx.grade, &GRADES);
             });
             ui.add(egui::Slider::new(&mut fx.motion_blur, 0.0..=1.0).text("motion blur"));
+            ui.add(egui::Slider::new(&mut fx.glint, 0.0..=2.0).text("glint"));
             ui.add(egui::Slider::new(&mut fx.dof, 0.0..=12.0).text("depth of field"));
             ui.add(egui::Slider::new(&mut fx.bloom, 0.0..=1.0).text("bloom"));
             ui.add(egui::Slider::new(&mut fx.vignette, 0.0..=1.0).text("vignette"));
@@ -479,14 +481,15 @@ impl App {
             let p = ui.painter();
             p.rect_filled(rect, 6.0, INK);
             let mut x = rect.left();
-            for (i, s) in self.scene.shots.iter().enumerate() {
-                let w = s.duration.max(0.1) / dur * rect.width();
+            for i in 0..self.scene.shots.len() {
+                let sd = self.scene.shot_dur(i);
+                let w = sd / dur * rect.width();
                 let r = egui::Rect::from_min_size(pos2(x + 1.0, rect.top()), vec2(w - 2.0, rect.height()));
                 p.rect_filled(r, 5.0, if i == self.shot { INK_4 } else { INK_3 });
                 if i == self.shot {
                     p.rect_filled(egui::Rect::from_min_size(r.left_top(), vec2(r.width(), 2.0)), 0.0, TUNGSTEN);
                 }
-                p.text(r.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, format!("Shot {}  {:.1} s", i + 1, s.duration), egui::FontId::proportional(12.0), if i == self.shot { BONE } else { ASH });
+                p.text(r.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, format!("Shot {}  {:.1} s", i + 1, sd), egui::FontId::proportional(12.0), if i == self.shot { BONE } else { ASH });
                 x += w;
             }
             let px = rect.left() + self.t / dur * rect.width();
@@ -648,6 +651,17 @@ fn shot_ui(ui: &mut Ui, shot: &mut Shot, si: usize) {
         track(ui, "FOV", &mut c.fov, 5.0..=120.0, 0.2);
         track(ui, "Roll", &mut c.roll, -180.0..=180.0, 0.2);
         v3(ui, "Target", &mut c.target, 0.01);
+        ui.horizontal(|ui| {
+            ui.label("Move");
+            egui::ComboBox::from_id_salt(("move", si)).selected_text(if c.motion.is_empty() { "none" } else { c.motion.as_str() }).width(96.0).show_ui(ui, |ui| {
+                for m in MOVES {
+                    ui.selectable_value(&mut c.motion, m.into(), if m.is_empty() { "none" } else { m });
+                }
+            });
+            if !c.motion.is_empty() {
+                ui.add(DragValue::new(&mut c.amount).speed(0.02).range(0.0..=3.0).prefix("× "));
+            }
+        });
         ui.add(egui::Slider::new(&mut c.shake, 0.0..=2.0).text("handheld"));
     });
     let mut remove = None;

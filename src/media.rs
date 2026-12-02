@@ -44,8 +44,11 @@ pub fn mips(img: &RgbaImage) -> Vec<RgbaImage> {
 
 pub const DEFAULT_FONT: &str = "/System/Library/Fonts/SFNS.ttf";
 
-/// Rasterize a text or image overlay as premultiplied sRGB RGBA at its final pixel size.
-pub fn overlay_image(o: &Overlay, frame_w: f32) -> R<RgbaImage> {
+/// Word boxes of a text image: [x0, y0, x1, y1, line] in pixels.
+pub type Words = Vec<[f32; 5]>;
+
+/// Rasterize a text or image overlay as premultiplied sRGB RGBA at its final pixel size, with its word boxes.
+pub fn overlay_image(o: &Overlay, frame_w: f32) -> R<(RgbaImage, Words)> {
     if let Some(img) = &o.image {
         let src = load_image(img, 4096)?;
         let w = (o.width * frame_w).max(1.0);
@@ -55,13 +58,13 @@ pub fn overlay_image(o: &Overlay, frame_w: f32) -> R<RgbaImage> {
             let a = p[3] as f32 / 255.0;
             *p = Rgba([(p[0] as f32 * a) as u8, (p[1] as f32 * a) as u8, (p[2] as f32 * a) as u8, p[3]]);
         }
-        return Ok(out);
+        return Ok((out, vec![]));
     }
     let text = o.text.as_deref().unwrap_or("");
     text_image(text, o, o.size * frame_w / 1080.0, o.width * frame_w)
 }
 
-pub fn text_image(text: &str, o: &Overlay, px: f32, max_w: f32) -> R<RgbaImage> {
+pub fn text_image(text: &str, o: &Overlay, px: f32, max_w: f32) -> R<(RgbaImage, Words)> {
     let path = o.font.as_deref().map(scene::expand).unwrap_or_else(|| DEFAULT_FONT.into());
     let data = std::fs::read(&path).map_err(|e| format!("font {}: {e}", path.display()))?;
     let mut font = FontVec::try_from_vec_and_index(data, 0).map_err(|e| format!("font: {e}"))?;
@@ -100,6 +103,8 @@ pub fn text_image(text: &str, o: &Overlay, px: f32, max_w: f32) -> R<RgbaImage> 
     let iw = (tw + 2.0 * pad).ceil() as usize;
     let ih = ((lines.len() as f32 - 1.0) * lh + sf.ascent() - sf.descent() + 2.0 * pad).ceil() as usize;
     let mut alpha = vec![0f32; iw * ih];
+    let mut words: Words = vec![];
+    let m = px * 0.1;
     for (i, line) in lines.iter().enumerate() {
         let lw = measure(line);
         let mut x = pad
@@ -109,8 +114,17 @@ pub fn text_image(text: &str, o: &Overlay, px: f32, max_w: f32) -> R<RgbaImage> 
                 _ => (tw - lw) / 2.0,
             };
         let y = pad + sf.ascent() + i as f32 * lh;
+        let (top, bottom) = ((y - sf.ascent() - m).max(0.0), (y - sf.descent() + m).min(ih as f32));
         let mut prev = None;
+        let mut start: Option<f32> = None;
         for c in line.chars() {
+            if c == ' ' {
+                if let Some(x0) = start.take() {
+                    words.push([(x0 - m).max(0.0), top, (x + m).min(iw as f32), bottom, i as f32]);
+                }
+            } else if start.is_none() {
+                start = Some(x);
+            }
             let id = sf.glyph_id(c);
             if let Some(p) = prev {
                 x += sf.kern(p, id);
@@ -128,12 +142,16 @@ pub fn text_image(text: &str, o: &Overlay, px: f32, max_w: f32) -> R<RgbaImage> 
             x += sf.h_advance(id) + track;
             prev = Some(id);
         }
+        if let Some(x0) = start {
+            words.push([(x0 - m).max(0.0), top, (x + m).min(iw as f32), bottom, i as f32]);
+        }
     }
     let [r, g, b] = scene::color(&o.color);
-    Ok(RgbaImage::from_fn(iw as u32, ih as u32, |x, y| {
+    let img = RgbaImage::from_fn(iw as u32, ih as u32, |x, y| {
         let a = alpha[y as usize * iw + x as usize];
         Rgba([(r * a * 255.0) as u8, (g * a * 255.0) as u8, (b * a * 255.0) as u8, (a * 255.0) as u8])
-    }))
+    });
+    Ok((img, words))
 }
 
 // ---------------------------------------------------------------- ffmpeg video in / out
@@ -325,7 +343,7 @@ pub fn status_strip(w: u32, bg: [u8; 3]) -> RgbaImage {
     let fg: [u8; 3] = if dark { [255; 3] } else { [0; 3] };
     let mut out = RgbaImage::from_pixel(w, (162.0 * k).round() as u32, Rgba([bg[0], bg[1], bg[2], 255]));
     let o = Overlay { color: format!("#{:02x}{:02x}{:02x}", fg[0], fg[1], fg[2]), weight: 590.0, tracking: 0.0, ..Default::default() };
-    if let Ok(t) = text_image("9:41", &o, 52.0 * k, 1e4) {
+    if let Ok((t, _)) = text_image("9:41", &o, 52.0 * k, 1e4) {
         let mut tt = RgbaImage::from_pixel(t.width(), t.height(), Rgba([bg[0], bg[1], bg[2], 255]));
         for (d, s) in tt.pixels_mut().zip(t.pixels()) {
             let a = s[3] as f32 / 255.0;

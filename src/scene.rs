@@ -49,10 +49,33 @@ impl V3 {
     }
 }
 
+/// CSS-style cubic-bezier(x1, y1, x2, y2) at x.
+pub fn bezier(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> f32 {
+    let c = |a: f32, b: f32, t: f32| 3.0 * a * t * (1.0 - t) * (1.0 - t) + 3.0 * b * t * t * (1.0 - t) + t * t * t;
+    let (mut lo, mut hi, mut t) = (0.0f32, 1.0f32, x);
+    for _ in 0..24 {
+        let v = c(x1, x2, t);
+        if (v - x).abs() < 1e-5 {
+            break;
+        }
+        if v < x { lo = t } else { hi = t }
+        t = (lo + hi) / 2.0;
+    }
+    c(y1, y2, t)
+}
+
 pub fn ease_fn(name: &str, t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     match name {
         "linear" => t,
+        // long, even glide of a product film: slow start, settles without a stop
+        "cine" => bezier(0.6, 0.0, 0.15, 1.0, t),
+        // fast start, long settle (Apple UI motion)
+        "glide" => bezier(0.16, 1.0, 0.3, 1.0, t),
+        n if n.starts_with("bezier(") => {
+            let v: Vec<f32> = n[7..].trim_end_matches(')').split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            if v.len() == 4 { bezier(v[0], v[1], v[2], v[3], t) } else { t }
+        }
         "in" => t * t * t,
         "out" => 1.0 - (1.0 - t).powi(3),
         "smooth" => t * t * t * (t * (t * 6.0 - 15.0) + 10.0),
@@ -82,6 +105,9 @@ pub fn ease_fn(name: &str, t: f32) -> f32 {
 pub struct Scene {
     /// story | post | square | landscape | 4k | "WxH"
     pub size: String,
+    /// Tempo of the soundtrack: shots with `beats` last that many beats, so cuts land on the beat.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bpm: Option<f32>,
     pub fps: u32,
     /// 1 draft · 2 high (2x supersampling) · 3 cinematic (8 temporal samples: motion blur and clean edges)
     pub quality: u32,
@@ -98,6 +124,7 @@ impl Default for Scene {
     fn default() -> Self {
         Self {
             size: "story".into(),
+            bpm: None,
             fps: 60,
             quality: 3,
             background: Background::default(),
@@ -113,7 +140,10 @@ impl Default for Scene {
 #[serde(default)]
 pub struct Shot {
     pub duration: f32,
-    /// linear | ease | in | out | smooth | expo | spring
+    /// Length in beats of the scene's `bpm` (overrides `duration`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub beats: Option<f32>,
+    /// cine | glide | ease | smooth | linear | in | out | expo | spring | bezier(x1,y1,x2,y2)
     pub ease: String,
     pub camera: Camera,
     pub devices: Vec<Device>,
@@ -122,7 +152,7 @@ pub struct Shot {
     pub background: Option<Background>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub effects: Option<Effects>,
-    /// How this shot enters: cut | blur | flash | dip
+    /// How this shot enters: cut | dissolve | whip | whip-left | zoom | blur | flash | dip
     pub transition: String,
 }
 
@@ -130,6 +160,7 @@ impl Default for Shot {
     fn default() -> Self {
         Self {
             duration: 4.0,
+            beats: None,
             ease: "ease".into(),
             camera: Camera::default(),
             devices: vec![Device::default()],
@@ -154,6 +185,11 @@ pub struct Camera {
     pub shake: f32,
     /// Lens shift in frame units (-1..1): moves the subject in frame without changing perspective.
     pub shift: [f32; 2],
+    /// A camera move on top of the tracks, over the shot: push | pull | orbit | orbit-left | rise | descend | drift | dolly-zoom | reveal | spiral
+    #[serde(rename = "move", skip_serializing_if = "String::is_empty")]
+    pub motion: String,
+    /// Strength of `move` (1 = standard).
+    pub amount: f32,
 }
 
 impl Default for Camera {
@@ -167,6 +203,8 @@ impl Default for Camera {
             target: V3::Const([0.0; 3]),
             shake: 0.0,
             shift: [0.0, 0.0],
+            motion: String::new(),
+            amount: 1.0,
         }
     }
 }
@@ -236,9 +274,11 @@ pub struct Overlay {
     pub line_height: f32,
     /// Seconds into the shot.
     pub start: f32,
+    /// Seconds between words (anim "words") or lines (anim "lines").
+    pub stagger: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end: Option<f32>,
-    /// rise | fade | pop | slide | none
+    /// words | lines | blur | rise | fade | scale | pop | slide | none
     pub anim: String,
 }
 
@@ -258,6 +298,7 @@ impl Default for Overlay {
             tracking: -0.02,
             line_height: 1.08,
             start: 0.15,
+            stagger: 0.08,
             end: None,
             anim: "rise".into(),
         }
@@ -338,6 +379,8 @@ pub struct Effects {
     /// Tints the key and rim lights (e.g. "#f5d4a1" tungsten, or a brand color).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub light_color: Option<String>,
+    /// A strip light that sweeps across the glass and frame once per shot (0 off, 1 standard).
+    pub glint: f32,
 }
 
 impl Default for Effects {
@@ -364,6 +407,7 @@ impl Default for Effects {
             motion_blur: 0.5,
             grade: "neutral".into(),
             light_color: None,
+            glint: 0.0,
         }
     }
 }
@@ -383,15 +427,25 @@ impl Scene {
         }
     }
 
+    /// Length of shot `i` in seconds (from `beats` when the scene has a `bpm`).
+    pub fn shot_dur(&self, i: usize) -> f32 {
+        let s = &self.shots[i];
+        match (self.bpm, s.beats) {
+            (Some(bpm), Some(n)) if bpm > 0.0 => n * 60.0 / bpm,
+            _ => s.duration,
+        }
+        .max(0.1)
+    }
+
     pub fn duration(&self) -> f32 {
-        self.shots.iter().map(|s| s.duration.max(0.1)).sum::<f32>().max(0.1)
+        (0..self.shots.len()).map(|i| self.shot_dur(i)).sum::<f32>().max(0.1)
     }
 
     /// Shot index and local time for a global time.
     pub fn locate(&self, t: f32) -> (usize, f32) {
         let mut acc = 0.0;
-        for (i, s) in self.shots.iter().enumerate() {
-            let d = s.duration.max(0.1);
+        for i in 0..self.shots.len() {
+            let d = self.shot_dur(i);
             if t < acc + d || i + 1 == self.shots.len() {
                 return (i, (t - acc).clamp(0.0, d));
             }
@@ -401,7 +455,7 @@ impl Scene {
     }
 
     pub fn shot_start(&self, idx: usize) -> f32 {
-        self.shots.iter().take(idx).map(|s| s.duration.max(0.1)).sum()
+        (0..idx.min(self.shots.len())).map(|i| self.shot_dur(i)).sum()
     }
 }
 
@@ -415,11 +469,41 @@ pub struct CamState {
 }
 
 impl Camera {
-    pub fn eval(&self, u: f32, ease: &str, time: f32) -> CamState {
+    /// `off`: extra yaw and pitch (degrees) and a distance multiplier, used by transitions.
+    pub fn eval(&self, u: f32, ease: &str, time: f32, off: [f32; 3]) -> CamState {
         let sk = self.shake;
         let wob = |a: f32, b: f32| sk * ((time * a).sin() + 0.5 * (time * b + 1.3).sin());
-        let (yaw, pitch) = ((self.yaw.at(u, ease) + 0.6 * wob(0.9, 2.3)).to_radians(), (self.pitch.at(u, ease) + 0.4 * wob(1.1, 2.9)).to_radians());
-        let distance = self.distance.at(u, ease).max(0.2);
+        let (mut dy, mut dp, mut dm, mut fm) = (off[0], off[1], off[2], 1.0);
+        let e = ease_fn(ease, u);
+        let a = self.amount;
+        let lerp = |x: f32, y: f32| x + (y - x) * e;
+        match self.motion.as_str() {
+            "push" | "push-in" => dm *= 1.0 + a * lerp(0.14, -0.1),
+            "pull" | "pull-out" => dm *= 1.0 + a * lerp(-0.1, 0.14),
+            "orbit" => dy += a * lerp(-16.0, 16.0),
+            "orbit-left" => dy += a * lerp(16.0, -16.0),
+            "rise" | "crane" => dp += a * lerp(-9.0, 7.0),
+            "descend" => dp += a * lerp(7.0, -9.0),
+            "drift" => {
+                dy += a * lerp(-4.0, 4.0);
+                dm *= 1.0 + a * lerp(0.03, -0.03);
+            }
+            "dolly-zoom" | "vertigo" => {
+                // the subject keeps its size while the background stretches
+                let m = 1.0 + a * lerp(0.6, -0.08);
+                dm *= m;
+                fm = 1.0 / m;
+            }
+            "reveal" => dy += a * lerp(150.0, 0.0),
+            "spiral" => {
+                dy += a * lerp(-35.0, 8.0);
+                dp += a * lerp(-6.0, 4.0);
+                dm *= 1.0 + a * lerp(0.25, -0.04);
+            }
+            _ => {}
+        }
+        let (yaw, pitch) = ((self.yaw.at(u, ease) + dy + 0.6 * wob(0.9, 2.3)).to_radians(), (self.pitch.at(u, ease) + dp + 0.4 * wob(1.1, 2.9)).to_radians());
+        let distance = (self.distance.at(u, ease) * dm).max(0.2);
         let target = self.target.at(u, ease);
         let pos = target + distance * Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
         let fwd = (target - pos).normalize();
@@ -432,7 +516,7 @@ impl Camera {
             right: r0 * c + u0 * s,
             up: u0 * c - r0 * s,
             fwd,
-            tan_y: (self.fov.at(u, ease).clamp(5.0, 120.0).to_radians() * 0.5).tan(),
+            tan_y: (self.fov.at(u, ease).clamp(5.0, 120.0).to_radians() * 0.5).tan() * fm,
             distance,
         }
     }
@@ -541,5 +625,14 @@ mod tests {
         assert_eq!((s.shots[0].transition.as_str(), s.shots[1].transition.as_str()), ("cut", "blur"));
         assert_eq!(s.shots[1].camera.shift, [0.4, 0.0]);
         assert_eq!(s.quality, 3);
+        // beats: 120 bpm, 4 beats = 2 s
+        let s: Scene = serde_json::from_str(r#"{"bpm":120,"shots":[{"beats":4},{"duration":1.5,"camera":{"move":"push"}}]}"#).unwrap();
+        assert_eq!((s.shot_dur(0), s.duration(), s.locate(2.5)), (2.0, 3.5, (1, 0.5)));
+        assert_eq!(s.shots[1].camera.motion, "push");
+        // push-in: farther at the start, closer at the end
+        let c = &s.shots[1].camera;
+        assert!(c.eval(0.0, "cine", 0.0, [0.0, 0.0, 1.0]).distance > c.eval(1.0, "cine", 0.0, [0.0, 0.0, 1.0]).distance);
+        assert!((bezier(0.16, 1.0, 0.3, 1.0, 0.5) - 0.972).abs() < 0.005);
+        assert_eq!((ease_fn("cine", 0.0), ease_fn("cine", 1.0)), (0.0, 1.0));
     }
 }

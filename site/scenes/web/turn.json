@@ -1,0 +1,88 @@
+{
+ "size": "3000x1250",
+ "fps": 24,
+ "quality": 3,
+ "background": {
+  "colors": [
+   "#0b0a08",
+   "#0b0a08"
+  ]
+ },
+ "effects": {
+  "set": "void",
+  "lighting": "keynote",
+  "ground": "floor",
+  "reflection": 0.1,
+  "shadow": 0.0,
+  "ground_gap": 0.5,
+  "dof": 2.0,
+  "bloom": 0.16,
+  "bloom_threshold": 0.75,
+  "vignette": 0.0,
+  "grain": 0.0,
+  "glint": 1.2,
+  "motion_blur": 0.0
+ },
+ "shots": [
+  {
+   "duration": 3,
+   "ease": "cine",
+   "camera": {
+    "yaw": [
+     [
+      0,
+      160
+     ],
+     [
+      0.45,
+      0
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "pitch": [
+     [
+      0,
+      9
+     ],
+     [
+      0.45,
+      3
+     ],
+     [
+      1,
+      0
+     ]
+    ],
+    "distance": [
+     [
+      0,
+      5.6
+     ],
+     [
+      0.45,
+      4.7
+     ],
+     [
+      0.62,
+      4.5
+     ],
+     [
+      1,
+      0.92
+     ]
+    ],
+    "fov": 26
+   },
+   "devices": [
+    {
+     "model": "iphone",
+     "color": "black",
+     "screen": "bitllets-cat-1796161712023.png"
+    }
+   ]
+  }
+ ]
+}

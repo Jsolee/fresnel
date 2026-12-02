@@ -1,6 +1,6 @@
 {
   "size": "story",
-  "fps": 30,
+  "fps": 60,
   "quality": 3,
   "fade": 0.4,
   "background": { "colors": ["#0e0e10", "#050506"] },

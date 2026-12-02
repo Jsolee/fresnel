@@ -9,11 +9,12 @@ Fresnel puts real screenshots and recordings of your live app into 3D devices, l
 
 ![A phone showing bitllets.cat on a pedestal under a spotlight, rendered by Fresnel](docs/hero.jpg)
 
-- **Real app, real use.** Headless Chrome captures phone-sized screens with an iOS status bar, and records real use: scrolls, taps with touch ripples, typing. iOS Simulator too.
+- **Real app, real use, every frame.** Headless Chrome captures phone-sized screens with an iOS status bar, and records real use (scrolls, taps with touch ripples, typing) at a frame-perfect 60 fps: the page runs on a virtual clock that advances exactly one frame per screenshot. iOS Simulator too.
 - **A studio, not a template.** iPhone 17 Pro, Pixel, iPad Pro and MacBook Pro built from signed distance fields, on real 3D sets: a seamless cyclorama, a pedestal, an arch, stepped blocks or orbs.
-- **Cinematic light.** A spot key with falloff and visible haze, colored rim lights, a wash on the wall, and five setups (studio, spotlight, neon, sunset, daylight). Motion blur, smooth bokeh, color grades that never touch the app's screen, focus-pull and flash transitions, handheld drift, lens shift.
+- **Cinematic light.** A spot key with falloff and visible haze, colored rim lights, a wash on the wall, and six setups (keynote, studio, spotlight, neon, sunset, daylight), plus a glint: a strip light that sweeps across the glass once per shot. Motion blur, smooth bokeh, color grades that never touch the app's screen.
+- **A camera that knows the moves.** One word per shot: `push`, `pull`, `orbit`, `rise`, `drift`, `dolly-zoom`, `reveal`, `spiral`, on a product-film ease. Shots enter by `dissolve`, `whip`, `zoom`, focus pull, flash or dip, and with a `bpm` every cut lands on the beat. Titles rise word by word out of a blur, like a keynote.
 - **Directed from a chat.** Claude reads the guide, picks a template, checks stills and renders the cut.
-- **On your Mac.** Rust and Metal. 0.2 s for a 1080 × 1920 still with 8 samples a frame on an M4. No uploads, no watermark.
+- **On your Mac.** Rust and Metal. About 90 s for a 16 s 1080 × 1920 film at 60 fps, and 0.2 s for a still, with 8 samples a frame on an M4. No uploads, no watermark.
 
 Everything animates: each value can be constant, move from A to B, or follow keyframes. Scenes are plain JSON ([GUIDE.md](GUIDE.md)).
 
@@ -48,9 +49,9 @@ Then ask: *"Fes un reel d'Instagram de bitllets.cat: grava com es canvia el colo
 | Tool | Does |
 |---|---|
 | `guide` | Scene format and art direction |
-| `list_templates` | Six starting scenes: hero orbit, scroll reveal, duo, laptop opening, spin reveal, promo reel |
+| `list_templates` | Seven starting scenes: keynote (an Apple-style ad), hero orbit, scroll reveal, duo, laptop opening, spin reveal, promo reel |
 | `capture_url` | Screenshot a live web app as phone, tablet or desktop, after optional steps |
-| `record_url` | Record real use of a web app as mp4 |
+| `record_url` | Record real use of a web app as a frame-perfect 60 fps mp4 |
 | `capture_simulator` | Screenshot or record the booted iOS Simulator |
 | `render_image` | Render a still and return it for review |
 | `render_video` | Render the mp4 on a background thread; short renders return the file and a contact sheet |

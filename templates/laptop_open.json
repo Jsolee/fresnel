@@ -1,6 +1,6 @@
 {
   "size": "landscape",
-  "fps": 30,
+  "fps": 60,
   "quality": 3,
   "fade": 0.4,
   "background": { "colors": ["#e3e7ed", "#cfd5de"] },

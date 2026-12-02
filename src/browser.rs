@@ -193,7 +193,7 @@ const RUNNER: &str = r#"async (steps) => {
   document.documentElement.style.scrollBehavior = 'auto';
   document.body.style.scrollBehavior = 'auto';
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+  const ease = t => t < .5 ? 16*t*t*t*t*t : 1 - Math.pow(-2*t + 2, 5) / 2;
   const maxY = () => document.documentElement.scrollHeight - innerHeight;
   const glide = (y, d) => new Promise(res => {
     const y0 = scrollY, t0 = performance.now();
@@ -281,74 +281,89 @@ pub fn capture_url(url: &str, device: &str, steps: &Value, wait_ms: u32, full_pa
     Ok(out)
 }
 
-/// Record a real interaction (steps) as an mp4 screen recording at 30 fps. `setup` steps run before recording starts.
+/// Frames per second of `record_url` recordings.
+pub const RECORD_FPS: u32 = 60;
+
+/// Virtual clock for frame-perfect recording: timers, requestAnimationFrame, performance.now, Date.now
+/// and CSS / Web Animations only move when `__fc.step(ms)` is called, so every frame is exactly 1/fps apart
+/// however long a screenshot takes.
+const CLOCK: &str = r#"(() => {
+  if (window.__fc) return;
+  let vt = performance.now();
+  const d0 = Date.now() - vt;
+  let id = 1, rafs = new Map();
+  const timers = new Map(), born = new WeakMap();
+  window.setTimeout = (f, ms = 0, ...a) => { const i = id++; timers.set(i, { at: vt + Math.max(0, +ms || 0), f, a }); return i; };
+  window.setInterval = (f, ms = 0, ...a) => { const i = id++, e = Math.max(4, +ms || 0); timers.set(i, { at: vt + e, f, a, every: e }); return i; };
+  window.clearTimeout = window.clearInterval = i => timers.delete(i);
+  window.requestAnimationFrame = f => { const i = id++; rafs.set(i, f); return i; };
+  window.cancelAnimationFrame = i => rafs.delete(i);
+  performance.now = () => vt;
+  Date.now = () => Math.round(vt + d0);
+  window.__fc = { step(ms) {
+    const end = vt + ms;
+    for (let n = 0; n < 2000; n++) {
+      let next = null;
+      for (const e of timers) if (e[1].at <= end && (!next || e[1].at < next[1].at)) next = e;
+      if (!next) break;
+      const [i, t] = next;
+      vt = Math.max(vt, t.at);
+      if (t.every) t.at += t.every; else timers.delete(i);
+      try { typeof t.f === 'function' ? t.f(...t.a) : (0, eval)(t.f); } catch (_) {}
+    }
+    vt = end;
+    const cbs = [...rafs.values()];
+    rafs = new Map();
+    for (const f of cbs) try { f(vt); } catch (_) {}
+    for (const a of document.getAnimations()) {
+      if (!born.has(a)) { born.set(a, vt - (a.currentTime || 0)); a.pause(); }
+      try { a.currentTime = (vt - born.get(a)) * (a.playbackRate || 1); } catch (_) {}
+    }
+  } };
+})()"#;
+
+/// Record a real interaction (steps) as a frame-perfect 60 fps mp4: the page runs on a virtual clock
+/// that advances exactly one frame per screenshot. `setup` steps run in real time before recording starts.
 pub fn record_url(url: &str, device: &str, setup: &Value, steps: &Value, wait_ms: u32) -> R<PathBuf> {
     let (mut c, dev) = Cdp::open(url, device, None, wait_ms, true)?;
     c.run_all(setup)?;
-    let (fw, fh) = (dev.w * dev.dpr, dev.h * dev.dpr);
-    c.call("Page.startScreencast", json!({ "format": "jpeg", "quality": 92, "maxWidth": fw, "maxHeight": fh, "everyNthFrame": 1 }))?;
-    let t0 = Instant::now();
+    c.call("Runtime.evaluate", json!({ "expression": CLOCK }))?;
     c.run_steps(steps)?;
-    let mut frames: Vec<(f32, String)> = vec![];
-    let mut ts0: Option<f64> = None;
-    let mut done_at: Option<Instant> = None;
-    let mut last_poll = Instant::now();
-    while t0.elapsed() < Duration::from_secs(90) {
-        if let Some(ev) = c.next_event(Duration::from_millis(30)) {
-            if ev["method"] == "Page.screencastFrame" {
-                let p = &ev["params"];
-                let _ = c.call("Page.screencastFrameAck", json!({ "sessionId": p["sessionId"] }));
-                let ts = p["metadata"]["timestamp"].as_f64();
-                let t = match (ts, ts0) {
-                    (Some(ts), Some(z)) => (ts - z) as f32,
-                    (Some(ts), None) => {
-                        ts0 = Some(ts - t0.elapsed().as_secs_f64());
-                        t0.elapsed().as_secs_f32()
-                    }
-                    _ => t0.elapsed().as_secs_f32(),
-                };
-                frames.push((t, p["data"].as_str().unwrap_or("").to_string()));
-            }
-        }
-        if done_at.is_none() && last_poll.elapsed() > Duration::from_millis(250) {
-            last_poll = Instant::now();
-            if c.steps_done() {
-                done_at = Some(Instant::now());
-            }
-        }
-        if done_at.is_some_and(|d| d.elapsed() > Duration::from_millis(600)) {
-            break;
-        }
-    }
-    let _ = c.call("Page.stopScreencast", json!({}));
-    drop(c);
-    let Some(first) = frames.first() else { return Err("no frames recorded".into()) };
-    let first_img = decode(&first.1)?;
-    let strip = dev.phone.then(|| media::status_strip(first_img.width(), media::top_color(&first_img)));
-    let (w, h) = (first_img.width() & !1, (first_img.height() + strip.as_ref().map_or(0, |s| s.height())) & !1);
-    let dur = frames.last().map(|f| f.0).unwrap_or(1.0).max(0.5);
+    let dt = 1000.0 / RECORD_FPS as f64;
     let out = media::stamp(host(url), "mp4");
-    let mut enc = Encoder::new(&out, w, h, 30, None, dur)?;
-    let (mut idx, mut cur): (usize, Option<image::RgbaImage>) = (0, None);
-    for k in 0..(dur * 30.0) as usize {
-        let t = k as f32 / 30.0;
-        let mut changed = cur.is_none();
-        while idx + 1 < frames.len() && frames[idx + 1].0 <= t {
-            idx += 1;
-            changed = true;
+    let mut enc: Option<(Encoder, u32, u32)> = None;
+    let mut strip = None;
+    let mut tail: Option<u32> = None;
+    for _ in 0..(120 * RECORD_FPS) {
+        let r = c.call("Runtime.evaluate", json!({ "expression": format!("__fc.step({dt}); window.__smDone === true"), "returnByValue": true }))?;
+        if tail.is_none() && r["result"]["value"] == true {
+            tail = Some((0.6 * RECORD_FPS as f32) as u32);
         }
-        if changed {
-            let mut img = decode(&frames[idx].1)?;
-            if let Some(s) = &strip {
-                img = media::add_strip(&img, s);
-            }
-            if img.dimensions() != (w, h) {
-                img = image::imageops::resize(&img, w, h, image::imageops::FilterType::Triangle);
-            }
-            cur = Some(img);
+        let shot = c.call("Page.captureScreenshot", json!({ "format": "jpeg", "quality": 94, "optimizeForSpeed": true }))?;
+        let mut img = decode(shot["data"].as_str().unwrap_or(""))?;
+        if dev.phone {
+            let s = strip.get_or_insert_with(|| media::status_strip(img.width(), media::top_color(&img)));
+            img = media::add_strip(&img, s);
         }
-        enc.frame(cur.as_ref().unwrap().as_raw())?;
+        let (e, w, h) = match &mut enc {
+            Some(e) => e,
+            None => {
+                let (w, h) = (img.width() & !1, img.height() & !1);
+                enc.insert((Encoder::new(&out, w, h, RECORD_FPS, None, 600.0)?, w, h))
+            }
+        };
+        if img.dimensions() != (*w, *h) {
+            img = image::imageops::crop_imm(&img, 0, 0, *w, *h).to_image();
+        }
+        e.frame(img.as_raw())?;
+        if let Some(n) = tail.as_mut() {
+            if *n == 0 {
+                break;
+            }
+            *n -= 1;
+        }
     }
-    enc.finish()?;
+    drop(c);
+    enc.ok_or("no frames recorded")?.0.finish()?;
     Ok(out)
 }

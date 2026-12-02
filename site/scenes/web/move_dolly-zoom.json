@@ -1,0 +1,46 @@
+{
+ "size": "720x900",
+ "fps": 30,
+ "quality": 3,
+ "background": {
+  "colors": [
+   "#0b0a08",
+   "#0b0a08"
+  ]
+ },
+ "effects": {
+  "set": "arch",
+  "lighting": "neon",
+  "set_color": "#140f1c",
+  "prop_color": "#2a1d3a",
+  "grade": "punch",
+  "dof": 3,
+  "bloom": 0.2,
+  "vignette": 0.25,
+  "grain": 0.0,
+  "reflection": 0.14,
+  "ground_gap": 0.28,
+  "glint": 0.6
+ },
+ "shots": [
+  {
+   "duration": 2.6,
+   "ease": "cine",
+   "camera": {
+    "yaw": -18,
+    "pitch": 6,
+    "distance": 5.4,
+    "fov": 30,
+    "move": "dolly-zoom",
+    "amount": 1.3
+   },
+   "devices": [
+    {
+     "model": "iphone",
+     "color": "black",
+     "screen": "bitllets-cat-1796161712023.png"
+    }
+   ]
+  }
+ ]
+}

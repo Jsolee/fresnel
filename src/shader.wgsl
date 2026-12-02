@@ -42,6 +42,7 @@ struct G {
   grade1: vec4<f32>,      // gain, w: contrast
   fx: vec4<f32>,          // jitter px, accumulation scale, dof taps
   trans: vec4<f32>,       // transition blur px, flash, dip, screen protection
+  sweep: vec4<f32>,       // glint strip light direction, w: intensity
   devs: array<Dev, 4>,
 };
 
@@ -342,6 +343,9 @@ fn env(d: vec3<f32>, rough: f32) -> vec3<f32> {
   c += k * 3.0 * g.rim_l.rgb * softbox(d, LEFT_L, vec2<f32>(0.12, 1.3), rough);
   c += k * 1.4 * g.fill.rgb * softbox(d, TOP_L, vec2<f32>(1.0, 0.09), rough);
   c += k * 1.0 * softbox(d, SWEEP_L, vec2<f32>(0.45, 0.3), rough) * (g.fill.rgb + vec3<f32>(0.3));
+  if (g.sweep.w > 0.0) {
+    c += g.sweep.w * 9.0 * mix(vec3<f32>(1.0), g.key_col.rgb, 0.3) * softbox(d, g.sweep.xyz, vec2<f32>(0.02, 2.2), rough);
+  }
   return c;
 }
 

@@ -12,7 +12,8 @@ use std::sync::{Arc, Mutex};
 
 pub const GUIDE: &str = include_str!("../GUIDE.md");
 
-pub const TEMPLATES: [(&str, &str, &str); 6] = [
+pub const TEMPLATES: [(&str, &str, &str); 7] = [
+    ("keynote", "Apple-style product ad, ~16 s at 96 bpm: reveal from behind with a glint, whip to the app in use (record_url), dissolve to two phones, zoom to a scrolling page, end card on the logo screen. Black stage, words titles. 9:16.", include_str!("../templates/keynote.json")),
     ("hero_orbit", "Single phone, dark studio, slow orbit + push-in, mirror floor, headline. 9:16.", include_str!("../templates/hero_orbit.json")),
     ("scroll_reveal", "Phone facing camera playing a scrolling screen recording (record_url) while captions change. 9:16.", include_str!("../templates/scroll_reveal.json")),
     ("duo_tilt", "Two phones crossing in depth with different screens. 4:5 feed post.", include_str!("../templates/duo_tilt.json")),
@@ -30,7 +31,7 @@ fn tools() -> Value {
         { "name": "list_templates", "description": "Ready-made aesthetic scenes (JSON) to adapt: replace the `screen` paths with your captures.", "inputSchema": { "type": "object", "properties": {} } },
         { "name": "capture_url", "description": "Screenshot a live web app in a real headless Chrome (waits for intro animations). Phone = iPhone 17 Pro 1206x2622 with iOS status bar. Optional steps run before the shot (e.g. tap a button). full_page=true captures the whole page for scroll animations.",
           "inputSchema": { "type": "object", "required": ["url"], "properties": { "url": { "type": "string" }, "device": device, "steps": steps, "wait_ms": { "type": "integer", "default": 4000 }, "full_page": { "type": "boolean", "default": false } } } },
-        { "name": "record_url", "description": "Record a real interaction with a live web app as an mp4 screen recording (scroll, taps with touch indicators, typing). Use the mp4 as a device `screen` to show the app in use.",
+        { "name": "record_url", "description": "Record a real interaction with a live web app as a frame-perfect 60 fps mp4 (the page runs on a virtual clock, one exact frame per screenshot): scrolls, taps with touch indicators, typing and the app's own animations come out perfectly fluid. Use the mp4 as a device `screen` to show the app in use.",
           "inputSchema": { "type": "object", "required": ["url", "steps"], "properties": { "url": { "type": "string" }, "device": device, "setup": { "type": "array", "items": { "type": "object" }, "description": "Steps run before recording starts (e.g. jump to a section)." }, "steps": steps, "wait_ms": { "type": "integer", "default": 4000 } } } },
         { "name": "capture_simulator", "description": "Screenshot (seconds=0) or screen recording of the booted iOS Simulator, for native apps.",
           "inputSchema": { "type": "object", "properties": { "seconds": { "type": "number", "default": 0 } } } },

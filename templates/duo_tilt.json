@@ -1,6 +1,6 @@
 {
   "size": "post",
-  "fps": 30,
+  "fps": 60,
   "quality": 3,
   "fade": 0.3,
   "background": { "colors": ["#efcfb6", "#e2b496"] },

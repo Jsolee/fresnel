@@ -8,11 +8,11 @@ Fresnel renders premium 3D device mockups (iPhone 17 Pro, Pixel, iPad Pro, MacBo
    - `capture_url` takes a screenshot in a real headless Chrome. `device: phone` gives a 1206x2622 iPhone screen with an iOS status bar; `desktop` gives 3024x1964 for the MacBook; `tablet` for iPad.
    - `full_page: true` captures the whole page (it scrolls through once first so reveal animations render), for a `scroll` animation inside the phone. Fixed headers and the status bar scroll away with it, so for scrolling **prefer `record_url`** with `scroll` steps.
    - `steps` run before the shot: e.g. `[{"click":"Comprar"}, {"wait":800}]` to show a deeper screen.
-   - `record_url` records real use as an mp4 (smooth scrolls, taps with touch ripples, typing). Use it as a device `screen` to show a feature in action. `setup` steps run before recording starts, e.g. jump to a section: `[{"eval":"document.querySelector('#pricing').scrollIntoView()"},{"wait":600}]`. Keep recordings 3–8 s and pace steps with `after`/`wait` so each change is readable (≥ 900 ms).
+   - `record_url` records real use as a **frame-perfect 60 fps** mp4: the page runs on a virtual clock that advances exactly one frame per screenshot, so scrolls, taps (with touch ripples), typing and the app's own animations come out perfectly fluid however busy the Mac is. Use it as a device `screen` to show a feature in action. `setup` steps run before recording starts, e.g. jump to a section: `[{"eval":"document.querySelector('#pricing').scrollIntoView()"},{"wait":600}]`. Keep recordings 3–8 s and pace steps with `after`/`wait` so each change is readable (≥ 900 ms).
    - `capture_simulator` grabs the booted iOS Simulator for native apps.
 2. **Pick a template** with `list_templates` and replace every `screen` placeholder with capture paths (absolute, `~/…`, or a bare file name from `~/Movies/Fresnel/captures`).
 3. **Preview stills** with `render_image` at 2–3 key times (start, middle, end of the key shot). Look at them critically, adjust, repeat.
-4. **Render** with `render_video` (`draft: true` first for a quick motion check). A cinematic render takes about 1 minute per 15 s of 9:16 video: if it does not finish within the call you get a job id, then call `render_status` until it returns the mp4. Videos land in `~/Movies/Fresnel/renders`, with the scene JSON saved next to them.
+4. **Render** with `render_video` (`draft: true` first for a quick motion check). A cinematic render at 60 fps takes a few minutes per 15 s of 9:16 video: if it does not finish within the call you get a job id, then call `render_status` until it returns the mp4. Videos land in `~/Movies/Fresnel/renders`, with the scene JSON saved next to them.
 5. `open_in_app` opens the scene in the Mac editor for hand tweaks.
 
 ## Scene
@@ -20,15 +20,18 @@ Fresnel renders premium 3D device mockups (iPhone 17 Pro, Pixel, iPad Pro, MacBo
 ```jsonc
 {
   "size": "story",          // story 1080x1920 (Reels/Stories) | post 1080x1350 | square | landscape 1920x1080 | 4k | "WxH"
-  "fps": 30,                // 30 (film look, with motion blur) or 60
+  "fps": 60,                // 60 for product films (fluid, Apple-like); 30 for a filmic look
   "quality": 3,             // 3 cinematic: 8 samples per frame, motion blur, clean edges · 2 sharp (2x supersampling) · 1 draft
   "fade": 0.4,              // fade from/to black at start and end (s)
   "audio": "~/Music/track.mp3", // optional music, faded out at the end
+  "bpm": 96,                // optional: with `beats` on each shot, every cut lands on the beat of the music
   "background": { ... },
   "effects": { ... },
-  "shots": [ ... ]          // played in order, hard cuts between shots
+  "shots": [ ... ]          // played in order; each shot's `transition` says how it enters
 }
 ```
+
+**For an ad that looks like Apple's:** start from the `keynote` template. Black `void`, `lighting: "keynote"`, `glint` 1–1.2, `ease: "cine"` on every shot, one `move` per shot, `words` titles in `#f5f5f7` at weight 600–650, transitions `whip` → `dissolve` → `zoom` → `dissolve`, `fps` 60, shots of 4–6 beats at 90–110 bpm, and the app's logo screen on the last shot.
 
 ### background
 | field | default | notes |
@@ -49,7 +52,7 @@ Fresnel renders premium 3D device mockups (iPhone 17 Pro, Pixel, iPad Pro, MacBo
 | `set` | `void` | `void`, `cyc` (seamless studio), `plinth` (round pedestal under the first device), `arch` (pedestal and an arch panel behind), `blocks` (stepped blocks), `orbs` (spheres around) |
 | `set_color` | first background color | wall and floor color |
 | `prop_color` | lighter set color | pedestal, arch, blocks, orbs |
-| `lighting` | `studio` | `studio` (soft key, white rims) · `spotlight` (one hard pool of light from above, visible beam, dark) · `neon` (pink and blue rims, violet wall) · `sunset` (low warm key, blue fill) · `daylight` (bright, airy, soft shadows) |
+| `lighting` | `studio` | `keynote` (black stage, strong white rims that draw the device's edges: product films) · `studio` (soft key, white rims) · `spotlight` (one hard pool of light from above, visible beam, dark) · `neon` (pink and blue rims, violet wall) · `sunset` (low warm key, blue fill) · `daylight` (bright, airy, soft shadows) |
 | `light_color` | none | tints the key and rims, e.g. `#f5d4a1` (tungsten) or the app's brand color |
 | `haze` | per lighting | 0–1 atmosphere that makes the key's beam visible |
 | `grade` | `neutral` | `warm`, `cool`, `teal-orange`, `mono`, `punch`, `matte`. The app's screen is never graded |
@@ -63,6 +66,7 @@ Fresnel renders premium 3D device mockups (iPhone 17 Pro, Pixel, iPad Pro, MacBo
 | `ground_gap` | 0.35 | gap under devices. 0 = resting on the floor (laptops) |
 | `shadow` | 0.6 | ground shadow opacity |
 | `reflection` | 0 | glossy mirror floor 0..1 (0.15–0.3 looks premium on dark scenes) |
+| `glint` | 0 | a tall strip light that sweeps across the glass and the frame once per shot, the highlight of a product film. 1 standard, up to 2 |
 | `light` | `[-0.5,0.8,0.6]` | key light direction for `studio` (top-front-left) |
 | `env` / `exposure` | 1 / 1 | studio light intensity / overall exposure |
 
@@ -70,15 +74,23 @@ Fresnel renders premium 3D device mockups (iPhone 17 Pro, Pixel, iPad Pro, MacBo
 ```jsonc
 {
   "duration": 4,
-  "ease": "smooth",          // linear | ease | in | out | smooth | expo | spring
-  "camera": { "yaw": 0, "pitch": 0, "distance": 4.2, "fov": 30, "roll": 0, "target": [0,0,0] },
+  "beats": 4,                // instead of duration, when the scene has a `bpm`
+  "ease": "cine",            // cine (product-film glide) | glide (fast start, long settle) | smooth | ease | linear | in | out | expo | spring | "bezier(0.6,0,0.15,1)"
+  "camera": { "yaw": 0, "pitch": 0, "distance": 4.2, "fov": 30, "roll": 0, "target": [0,0,0], "move": "push" },
   "devices": [ ... ],        // up to 4
   "overlays": [ ... ],
   "background": { ... },     // optional, replaces the scene background for this shot
   "effects": { ... },        // optional, replaces ALL scene effects for this shot (give the full set)
-  "transition": "cut"        // how this shot enters: cut | blur (focus pull) | flash (white) | dip (black)
+  "transition": "cut"        // how this shot enters, see below
 }
 ```
+
+**Transitions** (how a shot enters):
+- `cut`: hard cut. Put it on a beat.
+- `dissolve`: half-second cross-fade between the two shots, both moving.
+- `whip` / `whip-left`: the camera whips right (or left) out of the shot and into the next one, smeared by motion blur. The energetic cut of an ad.
+- `zoom`: the camera rushes in, the next shot arrives from further away and settles: a push through the cut.
+- `blur` (focus pull), `flash` (white, on a beat or reveal), `dip` (through black, before an end card).
 
 **Animation.** Every number can be a constant `4.2`, a move over the shot `[5.2, 4.3]`, or keyframes `[[0,5.2],[0.4,4.6],[1,4.3]]` (time 0..1 of the shot, eased per segment). Vectors: `[x,y,z]` or `[[x,y,z],[x,y,z]]`.
 
@@ -91,6 +103,7 @@ Orbits `target`. Units: an iPhone is 1.5 tall and 0.72 wide; a MacBook is 3.1 wi
 - `fov` 20–35 (lower = flatter telephoto look).
 - `shift` `[x, y]`: lens shift in frame units. `[0.4, 0]` moves the device right, `[0, -0.15]` moves it down to leave room for a headline, without changing perspective.
 - `shake` 0–1: handheld drift. 0.3–0.5 makes a move feel shot by a person.
+- `move`: a ready-made camera move over the shot, on top of the tracks: `push` (dolly in), `pull` (dolly out), `orbit` / `orbit-left` (32° arc), `rise` / `descend` (crane), `drift` (slow, barely there), `dolly-zoom` (the device keeps its size while the background stretches), `reveal` (swings round from behind the device to its screen: a great first shot), `spiral` (orbit + push + rise). `amount` scales it (default 1). Moves follow the shot's `ease`.
 - With a set, keep the first device low enough that its pedestal shows: `target` y around 0 to -0.1 for `plinth`, `arch` and `blocks`.
 
 ### device
@@ -120,17 +133,18 @@ Orbits `target`. Units: an iPhone is 1.5 tall and 0.72 wide; a MacBook is 3.1 wi
 | `font` | SF Pro | path to a .ttf/.otf |
 | `tracking`, `line_height` | -0.02, 1.08 | |
 | `start`, `end` | 0.15, shot end | seconds inside the shot. With `end` set it animates out |
-| `anim` | `rise` | `rise`, `fade`, `pop`, `slide`, `none` |
+| `anim` | `rise` | `words` (each word rises out of a blur, one after another: Apple keynote titles) · `lines` (each line slides up inside its own mask) · `blur` (the whole title sharpens into place) · `scale` · `rise` · `fade` · `pop` · `slide` · `none` |
+| `stagger` | 0.08 | seconds between words (`words`) or lines (`lines`) |
 
 ## Art direction for Instagram
 
 - **Format.** Reels and Stories: `story` (9:16). Feed: `post` (4:5). Keep text between y 0.08 and 0.75: Instagram covers the top ~8% and bottom ~20% with UI.
 - **Length.** 6–15 s. Shots of 2–4 s. Open with the strongest visual in the first second (hook). End with a 2–3 s card: logo + URL + call to action (a shot with `"devices": []`).
-- **Motion.** Always move a little: a camera drift of 10–40° of yaw or a 10% push-in per shot, `float` 0.5–1 on phones. `smooth` for elegant, `expo` for punchy, `spring` for playful. Alternate direction between consecutive shots so cuts feel intentional.
+- **Motion.** Always move a little: one `move` per shot (`push`, `orbit`, `drift`), `float` 0.4–1 on phones. `cine` for premium, `glide` for UI-like motion, `expo` for punchy, `spring` for playful. Alternate direction between consecutive shots so cuts feel intentional. Never cut from a still shot to a still shot.
 - **Composition.** One hero device per shot, or two at different depths (z ±0.4) for parallax. A 15–30° yaw reads as 3D; 0° reads as flat. Show the back (yaw 180 → 360 spin) once at most.
 - **Sets and light.** Pick by mood: `plinth` + `spotlight` on a near-black set for a launch hero; `cyc` + `daylight` on a warm off-white set for an editorial, airy look; `arch` + `neon` for nightlife and entertainment; `orbs` + `sunset` on a peach set for something playful; `blocks` + `studio` for tools and SaaS. Set `background.glow` to tint the wall with the app's accent color.
-- **Between shots.** Use `blur` for calm cuts, `flash` on a beat or a reveal, `dip` before the end card. Change set and lighting between shots of a reel only when each shot has its own `effects`.
+- **Between shots.** `dissolve` for calm, `whip` for energy, `zoom` to push into the next idea, `flash` on a beat, `dip` before the end card. With music, set `bpm` and give shots `beats`. Change set and lighting between shots of a reel only when each shot has its own `effects`.
 - **Color.** Build the palette from the app: background close to the app's dark or light base, `glow` in the brand accent at 0.12–0.25, device finish that contrasts (black device on light scenes, silver/white on dark). Dark scene + `reflection` 0.2 + `dof` 5 = premium launch look. Light warm scene + soft `shadow` 0.45 = editorial look.
-- **Text.** At most 6 words per line, 1–2 lines, weight 700–800, size 64–90 for headlines, 36–44 for support lines. Use the app's language. One message per shot.
+- **Text.** At most 6 words per line, 1–2 lines, weight 600–750, size 80–110 for headlines, 36–44 for support lines. Use the app's language. One message per shot; a sentence can run across shots ("Your brand," → "your tickets.").
 - **Showing the app.** Hero = the most recognizable screen. Feature shots = `record_url` recordings or tall captures with `scroll`. Tap a real button in `steps` to reach the screen that sells the value (checkout, ticket, result).
 - **Check before rendering.** Render stills at the middle of each shot and look for: text overlapping the device, devices cut by the frame, screens that are too small to read, empty frames.
