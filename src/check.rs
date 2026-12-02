@@ -1,0 +1,171 @@
+//! A pre-flight review of a scene: what a director would catch on the monitor before rendering.
+//! Devices cut by the frame, screens too small to read, titles over devices or under Instagram's
+//! bars, and titles without enough contrast against what is behind them.
+
+use crate::media;
+use crate::render::{self, Renderer};
+use crate::scene::{Overlay, Scene};
+use glam::Vec3;
+
+type Rect = [f32; 4]; // x0, y0, x1, y1 in pixels
+
+fn overlap(a: &Rect, b: &Rect) -> f32 {
+    let w = (a[2].min(b[2]) - a[0].max(b[0])).max(0.0);
+    let h = (a[3].min(b[3]) - a[1].max(b[1])).max(0.0);
+    w * h
+}
+
+/// Relative luminance of an sRGB color (0..1 per channel).
+fn luminance(c: [f32; 3]) -> f32 {
+    let l = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+    0.2126 * l(c[0]) + 0.7152 * l(c[1]) + 0.0722 * l(c[2])
+}
+
+/// Where a title sits when its animation has settled.
+fn title_rect(o: &Overlay, w: f32, h: f32) -> Option<Rect> {
+    let (img, _) = media::overlay_image(o, w).ok()?;
+    let (sw, sh) = (img.width() as f32, img.height() as f32);
+    let x0 = match o.align.as_str() {
+        "left" => o.x * w,
+        "right" => o.x * w - sw,
+        _ => o.x * w - sw / 2.0,
+    };
+    let y0 = o.y * h - sh / 2.0;
+    // the sprite is padded by a quarter of the font size on every side: measure the ink
+    let pad = (o.size * w / 1080.0 * 0.25).ceil();
+    Some([x0 + pad, y0 + pad, x0 + sw - pad, y0 + sh - pad])
+}
+
+/// Findings, one line each, most useful first. An empty list means the scene looks clean.
+pub fn check(r: &mut Renderer, scene: &Scene) -> Vec<String> {
+    let (w, h) = scene.dims();
+    let (wf, hf) = (w as f32, h as f32);
+    let story = hf / wf > 1.7;
+    let mut out: Vec<String> = vec![];
+    let mut seen = std::collections::HashSet::new();
+    let mut note = |si: usize, t: f32, key: String, msg: String| {
+        if seen.insert((si, key)) {
+            out.push(format!("shot {} at {:.1} s: {msg}", si + 1, t));
+        }
+    };
+    // a smaller, faster copy of the scene to look at what sits behind the titles
+    let mut probe = scene.clone();
+    probe.quality = 1;
+    let (pw, ph) = ((w / 2).max(16) & !1, (h / 2).max(16) & !1);
+
+    for (si, shot) in scene.shots.iter().enumerate() {
+        let dur = scene.shot_dur(si);
+        let start = scene.shot_start(si);
+        for u in [0.15, 0.5, 0.88] {
+            let local = u * dur;
+            let t = start + local;
+            // devices: their bounding boxes on the frame
+            let mut boxes: Vec<(usize, Rect)> = vec![];
+            for (di, dev) in shot.devices.iter().enumerate() {
+                let st = dev.eval(u, &shot.ease, t, di as f32);
+                let m = render::model(&dev.model);
+                let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+                for sx in [-1.0, 1.0] {
+                    for sy in [-1.0, 1.0] {
+                        for sz in [-1.0, 1.0] {
+                            let lp = Vec3::new(sx * m.extent[0], sy * m.extent[1], sz * m.extent[2]) * st.scale;
+                            if let Some((x, y)) = render::project(scene, si, local, st.pos + st.rot * lp, wf, hf) {
+                                b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+                            }
+                        }
+                    }
+                }
+                if !b[0].is_finite() {
+                    note(si, t, format!("behind{di}"), format!("device {} is behind the camera", di + 1));
+                    continue;
+                }
+                // a close-up crops the device on purpose
+                let close_up = b[3] - b[1] > hf * 0.7;
+                let (mx, my) = (wf * 0.04, hf * 0.04);
+                if !close_up {
+                    for (side, over) in [("left", -b[0] > mx), ("right", b[2] - wf > mx), ("top", -b[1] > my), ("bottom", b[3] - hf > my)] {
+                        if over {
+                            note(si, t, format!("cut{di}{side}"), format!("device {} runs off the {side} edge; pull back, lower `distance` or adjust `shift`", di + 1));
+                        }
+                    }
+                }
+                if b[2] < 0.0 || b[0] > wf || b[3] < 0.0 || b[1] > hf {
+                    note(si, t, format!("out{di}"), format!("device {} is out of frame", di + 1));
+                }
+                // the hero phone's screen should be big enough to read
+                if di == 0 && m.scr[1] > 0.5 && m.scr[1] < 0.8 && dev.screen.is_some() {
+                    let top = render::screen_point(scene, si, local, di, 0.5, 0.0, wf, hf);
+                    let bot = render::screen_point(scene, si, local, di, 0.5, 1.0, wf, hf);
+                    if let (Some(a), Some(c)) = (top, bot) {
+                        let frac = ((a.0 - c.0).powi(2) + (a.1 - c.1).powi(2)).sqrt() / hf;
+                        if frac < 0.22 {
+                            note(si, t, "small".into(), format!("the screen fills only {:.0} % of the frame height: too small to read; move closer or `zoom` into the screen", frac * 100.0));
+                        }
+                    }
+                }
+                boxes.push((di, b));
+            }
+
+            // titles
+            let shown: Vec<&Overlay> = shot.overlays.iter().filter(|o| o.layer != "back" && o.text.is_some() && local >= o.start && local <= o.end.unwrap_or(dur)).collect();
+            if shown.is_empty() {
+                continue;
+            }
+            let mut pixels: Option<Vec<u8>> = None;
+            for o in shown {
+                let text = o.text.clone().unwrap_or_default();
+                let Some(rc) = title_rect(o, wf, hf) else { continue };
+                if o.point.is_none() {
+                    for (di, b) in &boxes {
+                        let area = (rc[2] - rc[0]) * (rc[3] - rc[1]);
+                        if overlap(&rc, b) > area * 0.1 {
+                            note(si, t, format!("over{di}{text}"), format!("“{text}” overlaps device {}; move it (`y`) or the device (`shift`)", di + 1));
+                        }
+                    }
+                }
+                if rc[0] < -2.0 || rc[2] > wf + 2.0 || rc[1] < -2.0 || rc[3] > hf + 2.0 {
+                    note(si, t, format!("edge{text}"), format!("“{text}” runs off the frame; shorten it or lower `size`"));
+                }
+                if story && rc[1] < hf * 0.07 {
+                    note(si, t, format!("top{text}"), format!("“{text}” sits under Instagram's top bar (keep y ≥ 0.08)"));
+                }
+                if story && rc[3] > hf * 0.8 && !o.point.is_some() && rc[1] < hf * 0.95 {
+                    note(si, t, format!("bottom{text}"), format!("“{text}” sits under Instagram's caption area (keep it above y 0.78)"));
+                }
+                // contrast against what is behind it, frame rendered without its titles
+                if pixels.is_none() {
+                    let mut s2 = probe.clone();
+                    s2.shots[si].overlays.retain(|x| x.layer == "back");
+                    if r.render_ex(&s2, t, pw, ph, 1, 1, 0.0).is_ok() {
+                        pixels = r.read_pixels().ok();
+                    }
+                }
+                if let Some(px) = &pixels {
+                    let k = pw as f32 / wf;
+                    let (x0, y0) = ((rc[0] * k).max(0.0) as u32, (rc[1] * k).max(0.0) as u32);
+                    let (x1, y1) = ((rc[2] * k).min(pw as f32 - 1.0) as u32, (rc[3] * k).min(ph as f32 - 1.0) as u32);
+                    let mut lum = vec![];
+                    for y in (y0..y1.max(y0 + 1)).step_by(2) {
+                        for x in (x0..x1.max(x0 + 1)).step_by(2) {
+                            let i = ((y * pw + x) * 4) as usize;
+                            if i + 2 < px.len() {
+                                lum.push(luminance([px[i] as f32 / 255.0, px[i + 1] as f32 / 255.0, px[i + 2] as f32 / 255.0]));
+                            }
+                        }
+                    }
+                    if !lum.is_empty() {
+                        lum.sort_by(|a, b| a.total_cmp(b));
+                        let bg = lum[lum.len() / 2];
+                        let fg = luminance(crate::scene::color(&o.color));
+                        let ratio = (fg.max(bg) + 0.05) / (fg.min(bg) + 0.05);
+                        let need = if o.size * wf / 1080.0 >= 0.03 * hf { 3.0 } else { 4.5 };
+                        if ratio < need {
+                            note(si, t, format!("contrast{text}"), format!("“{text}” has {ratio:.1}:1 contrast against its background (needs {need}:1); change its color, darken the backdrop or move it"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}

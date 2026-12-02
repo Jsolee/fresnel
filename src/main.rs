@@ -1,4 +1,5 @@
 mod browser;
+mod check;
 mod export;
 mod gui;
 mod mcp;
@@ -17,7 +18,11 @@ fn usage() -> ! {
 
 fn load(path: &str) -> scene::Scene {
     let txt = std::fs::read_to_string(path).unwrap_or_else(|e| fail(format!("{path}: {e}")));
-    serde_json::from_str(&txt).unwrap_or_else(|e| fail(format!("{path}: {e}")))
+    let mut s: scene::Scene = serde_json::from_str(&txt).unwrap_or_else(|e| fail(format!("{path}: {e}")));
+    if let Some(e) = export::prepare(&mut s) {
+        eprintln!("warning: sync: {e}");
+    }
+    s
 }
 
 fn fail(e: String) -> ! {
@@ -34,17 +39,56 @@ fn main() {
             let mut r = render::Renderer::headless().unwrap_or_else(|e| fail(e));
             let out = PathBuf::from(out);
             let t0 = std::time::Instant::now();
+            let list = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).map(|v| v.split(',').map(String::from).collect::<Vec<_>>());
             let res = if out.extension().is_some_and(|e| e == "png" || e == "jpg") {
                 let t = args.iter().position(|a| a == "--time").and_then(|i| args.get(i + 1)).and_then(|v| v.parse().ok()).unwrap_or(sc.duration() * 0.5);
                 export::render_png(&mut r, &sc, t, &out).map(|_| ())
             } else {
-                export::render_video(&mut r, &sc, &out, &mut |p| eprint!("\r{:>3.0}%", p * 100.0)).map(|_| ())
+                // one render per format × version: out-story-15s.mp4 …
+                let formats = list("--formats").unwrap_or_else(|| vec![sc.size.clone()]);
+                let versions: Vec<Option<f32>> = list("--versions").map(|v| v.iter().filter_map(|x| x.parse().ok()).map(Some).collect()).unwrap_or(vec![None]);
+                let many = formats.len() * versions.len() > 1;
+                let mut res = Ok(());
+                for f in &formats {
+                    for v in &versions {
+                        let mut s = export::reframe(&sc, f);
+                        if let Some(secs) = v {
+                            s = export::cutdown(&s, *secs);
+                        }
+                        let o = if many {
+                            let stem = out.file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+                            let ext = out.extension().map(|x| x.to_string_lossy().to_string()).unwrap_or("mp4".into());
+                            out.with_file_name(format!("{stem}-{f}{}.{ext}", v.map(|x| format!("-{x}s")).unwrap_or_default()))
+                        } else {
+                            out.clone()
+                        };
+                        res = res.and(export::render_video(&mut r, &s, &o, &mut |p| eprint!("\r{:>3.0}%", p * 100.0)).map(|_| eprintln!("\n{}", o.display())));
+                    }
+                }
+                res
             };
             for e in &r.errors {
                 eprintln!("warning: {e}");
             }
             res.unwrap_or_else(|e| fail(e));
             eprintln!("\n{} in {:.1}s", out.display(), t0.elapsed().as_secs_f32());
+        }
+        Some("capture-app") => {
+            let Some(app) = args.get(1) else { usage() };
+            let secs = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(0.0);
+            println!("{}", media::capture_mac_app(app, secs).unwrap_or_else(|e| fail(e)).display());
+        }
+        Some("check") => {
+            let Some(sp) = args.get(1) else { usage() };
+            let sc = load(sp);
+            let mut r = render::Renderer::headless().unwrap_or_else(|e| fail(e));
+            let found = check::check(&mut r, &sc);
+            if found.is_empty() {
+                println!("No problems found.");
+            }
+            for f in found {
+                println!("· {f}");
+            }
         }
         Some(cmd @ ("capture" | "record")) => {
             let Some(url) = args.get(1) else { usage() };

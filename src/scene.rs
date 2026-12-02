@@ -33,6 +33,56 @@ impl Track {
     }
 }
 
+/// A color that is constant ("#hex"), goes from A to B over the shot (["#a", "#b"]),
+/// or follows [t, "#hex"] keyframes. Blended in linear light.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(untagged)]
+pub enum Hue {
+    Const(String),
+    Range([String; 2]),
+    Keys(Vec<(f32, String)>),
+}
+
+impl Hue {
+    /// Linear RGB at shot progress u.
+    pub fn lin_at(&self, u: f32, ease: &str) -> [f32; 3] {
+        let l = |s: &str| linear(color(s));
+        let mix = |a: [f32; 3], b: [f32; 3], t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+        match self {
+            Hue::Const(c) => l(c),
+            Hue::Range([a, b]) => mix(l(a), l(b), ease_fn(ease, u)),
+            Hue::Keys(k) => {
+                let Some(first) = k.first() else { return [0.0; 3] };
+                if u <= first.0 {
+                    return l(&first.1);
+                }
+                for w in k.windows(2) {
+                    if u <= w[1].0 {
+                        let s = (u - w[0].0) / (w[1].0 - w[0].0).max(1e-6);
+                        return mix(l(&w[0].1), l(&w[1].1), ease_fn(ease, s));
+                    }
+                }
+                l(&k.last().unwrap().1)
+            }
+        }
+    }
+
+    /// The color at the start, as written.
+    pub fn first(&self) -> &str {
+        match self {
+            Hue::Const(c) => c,
+            Hue::Range([a, _]) => a,
+            Hue::Keys(k) => k.first().map(|x| x.1.as_str()).unwrap_or("#000000"),
+        }
+    }
+}
+
+impl From<&str> for Hue {
+    fn from(s: &str) -> Self {
+        Hue::Const(s.into())
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(untagged)]
 pub enum V3 {
@@ -118,6 +168,29 @@ pub struct Scene {
     pub audio: Option<String>,
     /// Fade in/out from black at video start/end, seconds.
     pub fade: f32,
+    /// h264 (mp4 for social) · prores (10-bit ProRes 422 HQ master, .mov) · prores4444 (10-bit 4:4:4, .mov)
+    pub codec: String,
+    /// Seconds into the music where the film starts (set automatically by `sync`).
+    pub audio_start: f32,
+    /// Find the music's tempo and first beat: fills `bpm` (if missing) and `audio_start`, so cuts land on the beat.
+    pub sync: bool,
+    /// Built-in sound design: a whoosh on whips and zooms, a swell on dissolves, a low hit on cuts and flashes.
+    pub sfx: bool,
+    /// Your own sounds: {file, at (seconds), gain}.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sounds: Vec<Sound>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Sound {
+    pub file: String,
+    pub at: f32,
+    #[serde(default = "one")]
+    pub gain: f32,
+}
+
+fn one() -> f32 {
+    1.0
 }
 
 impl Default for Scene {
@@ -132,6 +205,11 @@ impl Default for Scene {
             shots: vec![Shot::default()],
             audio: None,
             fade: 0.0,
+            codec: "h264".into(),
+            audio_start: 0.0,
+            sync: false,
+            sfx: false,
+            sounds: vec![],
         }
     }
 }
@@ -230,6 +308,10 @@ pub struct Device {
     /// Idle floating motion amplitude (0 = still, 1 = gentle).
     pub float: f32,
     pub brightness: f32,
+    /// Magnifies part of the screen (1 = whole screen); animate it to push into a detail of the UI.
+    pub zoom: Track,
+    /// Centre of the zoom on the screen, 0..1 (y from the top).
+    pub zoom_at: [f32; 2],
 }
 
 impl Default for Device {
@@ -245,6 +327,8 @@ impl Default for Device {
             lid: Track::Const(110.0),
             float: 0.0,
             brightness: 1.0,
+            zoom: Track::Const(1.0),
+            zoom_at: [0.5, 0.5],
         }
     }
 }
@@ -278,8 +362,17 @@ pub struct Overlay {
     pub stagger: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end: Option<f32>,
-    /// words | lines | blur | rise | fade | scale | pop | slide | none
+    /// words | letters | lines | blur | rise | fade | scale | pop | slide | none
     pub anim: String,
+    /// front (over everything) | back (on the backdrop, behind the devices: parallax, depth of field, hidden by them)
+    pub layer: String,
+    /// Callout: [device index, x, y] of a point on that device's screen (0..1). The text sits beside it on a line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub point: Option<[f32; 3]>,
+    /// Side of the callout's text: right | left
+    pub side: String,
+    /// Length of the callout's line, px at 1080 px frame width.
+    pub reach: f32,
 }
 
 impl Default for Overlay {
@@ -301,6 +394,10 @@ impl Default for Overlay {
             stagger: 0.08,
             end: None,
             anim: "rise".into(),
+            layer: "front".into(),
+            point: None,
+            side: "right".into(),
+            reach: 170.0,
         }
     }
 }
@@ -308,12 +405,16 @@ impl Default for Overlay {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Background {
-    /// Up to four colors (#hex): the base first, then the lights of `aurora`, `rings` or `beams`.
-    pub colors: Vec<String>,
+    /// Up to four colors (#hex, or animated like a track): the base first, then the lights of `aurora`, `rings` or `beams`.
+    pub colors: Vec<Hue>,
     /// linear | radial | aurora (drifting color fields) | rings (a Fresnel lens, lit) | beams (stage light shafts)
     pub kind: String,
     /// Speed of the animated kinds (1 = slow drift, 0 = still).
     pub motion: f32,
+    /// world: the backdrop is a wall `depth` units behind the first device, so camera moves show parallax
+    /// and the devices reflect it · screen: painted flat on the frame
+    pub space: String,
+    pub depth: f32,
     /// CSS-like gradient angle in degrees (180 = top to bottom).
     pub angle: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -337,6 +438,8 @@ impl Default for Background {
             colors: vec!["#16161a".into(), "#060607".into()],
             kind: "linear".into(),
             motion: 1.0,
+            space: "world".into(),
+            depth: 6.0,
             angle: 180.0,
             glow: None,
             glow_pos: [0.5, 0.42],
@@ -354,27 +457,27 @@ impl Default for Background {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Effects {
-    /// Depth of field aperture (0 = off, 4 subtle, 10 strong).
-    pub dof: f32,
+    /// Depth of field aperture (0 = off, 4 subtle, 10 strong). Animate it, or `focus`, for a rack focus.
+    pub dof: Track,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub focus: Option<f32>,
-    pub bloom: f32,
+    pub focus: Option<Track>,
+    pub bloom: Track,
     pub bloom_threshold: f32,
-    pub vignette: f32,
+    pub vignette: Track,
     pub grain: f32,
     /// Shadow opacity on the ground plane.
     pub shadow: f32,
     /// Mirror reflection on the ground plane (0..1).
-    pub reflection: f32,
+    pub reflection: Track,
     /// floor | wall | none
     pub ground: String,
     /// Gap between devices and the ground plane.
     pub ground_gap: f32,
-    /// Key light direction.
-    pub light: [f32; 3],
+    /// Key light direction (animate it to move the light during the shot).
+    pub light: V3,
     /// Studio light intensity.
-    pub env: f32,
-    pub exposure: f32,
+    pub env: Track,
+    pub exposure: Track,
     /// void (flat backdrop) | cyc | plinth | arch | blocks | orbs
     pub set: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -384,34 +487,46 @@ pub struct Effects {
     /// studio | spotlight | neon | sunset | daylight
     pub lighting: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub haze: Option<f32>,
+    pub haze: Option<Track>,
     /// Shutter as a fraction of the frame (0.5 = 180 degrees). Video only.
     pub motion_blur: f32,
     /// neutral | warm | cool | teal-orange | mono | punch | matte
     pub grade: String,
     /// Tints the key and rim lights (e.g. "#f5d4a1" tungsten, or a brand color).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub light_color: Option<String>,
+    pub light_color: Option<Hue>,
     /// A strip light that sweeps across the glass and frame once per shot (0 off, 1 standard).
-    pub glint: f32,
+    pub glint: Track,
+    /// Equirectangular studio HDRI (.hdr or .exr) the devices reflect, instead of the built-in softboxes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hdri: Option<String>,
+    pub hdri_intensity: f32,
+    /// Turns the HDRI around the vertical axis, degrees.
+    pub hdri_rotation: f32,
+    /// standard | agx (filmic highlight roll-off: bright glass and glints fade to white instead of clipping)
+    pub tonemap: String,
+    /// A 3D LUT (.cube) applied to the final image, e.g. the brand's grade.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lut: Option<String>,
+    pub lut_strength: f32,
 }
 
 impl Default for Effects {
     fn default() -> Self {
         Self {
-            dof: 0.0,
+            dof: Track::Const(0.0),
             focus: None,
-            bloom: 0.15,
+            bloom: Track::Const(0.15),
             bloom_threshold: 0.8,
-            vignette: 0.25,
+            vignette: Track::Const(0.25),
             grain: 0.15,
             shadow: 0.6,
-            reflection: 0.0,
+            reflection: Track::Const(0.0),
             ground: "floor".into(),
             ground_gap: 0.35,
-            light: [-0.5, 0.8, 0.6],
-            env: 1.0,
-            exposure: 1.0,
+            light: V3::Const([-0.5, 0.8, 0.6]),
+            env: Track::Const(1.0),
+            exposure: Track::Const(1.0),
             set: "void".into(),
             set_color: None,
             prop_color: None,
@@ -420,7 +535,13 @@ impl Default for Effects {
             motion_blur: 0.5,
             grade: "neutral".into(),
             light_color: None,
-            glint: 0.0,
+            glint: Track::Const(0.0),
+            hdri: None,
+            hdri_intensity: 1.0,
+            hdri_rotation: 0.0,
+            tonemap: "standard".into(),
+            lut: None,
+            lut_strength: 1.0,
         }
     }
 }
@@ -647,5 +768,11 @@ mod tests {
         assert!(c.eval(0.0, "cine", 0.0, [0.0, 0.0, 1.0]).distance > c.eval(1.0, "cine", 0.0, [0.0, 0.0, 1.0]).distance);
         assert!((bezier(0.16, 1.0, 0.3, 1.0, 0.5) - 0.972).abs() < 0.005);
         assert_eq!((ease_fn("cine", 0.0), ease_fn("cine", 1.0)), (0.0, 1.0));
+        // effects animate like tracks; colors blend
+        let s: Scene = serde_json::from_str(r##"{"effects":{"dof":[0,8],"light_color":["#000000","#ffffff"],"glint":1},"background":{"colors":["#000000",[[0,"#000000"],[1,"#ffffff"]]]}}"##).unwrap();
+        assert_eq!((s.effects.dof.at(0.0, "linear"), s.effects.dof.at(1.0, "linear")), (0.0, 8.0));
+        assert_eq!(s.effects.light_color.as_ref().unwrap().lin_at(1.0, "linear"), [1.0; 3]);
+        assert_eq!(s.background.colors[1].lin_at(0.5, "linear")[0], 0.5);
+        assert_eq!(s.effects.glint.at(0.3, "linear"), 1.0);
     }
 }

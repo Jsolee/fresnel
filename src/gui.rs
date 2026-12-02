@@ -19,7 +19,7 @@ const TUNGSTEN: Color32 = Color32::from_rgb(0xf5, 0xd4, 0xa1);
 const MODELS: [&str; 4] = ["iphone", "android", "ipad", "macbook"];
 const FINISHES: [&str; 9] = ["black", "silver", "white", "orange", "blue", "titanium", "green", "midnight", "pink"];
 const EASES: [&str; 9] = ["cine", "glide", "smooth", "ease", "linear", "in", "out", "expo", "spring"];
-const ANIMS: [&str; 9] = ["words", "lines", "blur", "rise", "scale", "fade", "pop", "slide", "none"];
+const ANIMS: [&str; 10] = ["words", "letters", "lines", "blur", "rise", "scale", "fade", "pop", "slide", "none"];
 const SETS: [&str; 6] = ["void", "cyc", "plinth", "arch", "blocks", "orbs"];
 const LIGHTS: [&str; 6] = ["keynote", "studio", "spotlight", "neon", "sunset", "daylight"];
 const GRADES: [&str; 7] = ["neutral", "warm", "cool", "teal-orange", "mono", "punch", "matte"];
@@ -369,13 +369,13 @@ impl App {
             if lights && bg.colors.len() < 4 {
                 // the lights of the animated backdrops start from Fresnel's own tungsten
                 let defaults = ["#0b0a08", "#f5d4a1", "#ff9a52", "#3a2a1c"];
-                bg.colors.extend(defaults[bg.colors.len()..].iter().map(|c| c.to_string()));
+                bg.colors.extend(defaults[bg.colors.len()..].iter().map(|c| scene::Hue::from(*c)));
             }
             ui.horizontal(|ui| {
                 ui.label("Colors");
                 let n = if lights { bg.colors.len().min(4) } else { 2 };
                 for c in bg.colors.iter_mut().take(n) {
-                    color_hex(ui, c);
+                    hue_ui(ui, c);
                 }
                 egui::ComboBox::from_id_salt("bgkind").selected_text(bg.kind.clone()).width(80.0).show_ui(ui, |ui| {
                     for k in ["linear", "radial", "aurora", "rings", "beams"] {
@@ -420,8 +420,10 @@ impl App {
                     ui.label("Props");
                     opt_color(ui, &mut fx.prop_color, "#2a2a2e");
                 });
-                let mut haze = fx.haze.unwrap_or(0.0);
-                if ui.add(egui::Slider::new(&mut haze, 0.0..=1.0).text("haze")).changed() {
+                let mut haze = fx.haze.clone().unwrap_or(Track::Const(0.0));
+                let before = haze.clone();
+                track(ui, "Haze", &mut haze, 0.0..=1.0, 0.01);
+                if haze != before {
                     fx.haze = Some(haze);
                 }
             }
@@ -430,10 +432,10 @@ impl App {
                 combo(ui, "grade", &mut fx.grade, &GRADES);
             });
             ui.add(egui::Slider::new(&mut fx.motion_blur, 0.0..=1.0).text("motion blur"));
-            ui.add(egui::Slider::new(&mut fx.glint, 0.0..=2.0).text("glint"));
-            ui.add(egui::Slider::new(&mut fx.dof, 0.0..=12.0).text("depth of field"));
-            ui.add(egui::Slider::new(&mut fx.bloom, 0.0..=1.0).text("bloom"));
-            ui.add(egui::Slider::new(&mut fx.vignette, 0.0..=1.0).text("vignette"));
+            track(ui, "Glint", &mut fx.glint, 0.0..=2.0, 0.02);
+            track(ui, "Depth", &mut fx.dof, 0.0..=30.0, 0.05);
+            track(ui, "Bloom", &mut fx.bloom, 0.0..=1.0, 0.01);
+            track(ui, "Vignette", &mut fx.vignette, 0.0..=1.0, 0.01);
             ui.add(egui::Slider::new(&mut fx.grain, 0.0..=0.6).text("grain"));
             ui.horizontal(|ui| {
                 ui.label("Ground");
@@ -442,18 +444,34 @@ impl App {
                 }
             });
             ui.add(egui::Slider::new(&mut fx.shadow, 0.0..=1.0).text("shadow"));
-            ui.add(egui::Slider::new(&mut fx.reflection, 0.0..=1.0).text("reflection"));
+            track(ui, "Reflection", &mut fx.reflection, 0.0..=1.0, 0.01);
             ui.add(egui::Slider::new(&mut fx.ground_gap, 0.0..=1.5).text("gap"));
-            ui.add(egui::Slider::new(&mut fx.env, 0.2..=2.5).text("studio light"));
-            ui.add(egui::Slider::new(&mut fx.exposure, 0.3..=2.0).text("exposure"));
+            track(ui, "Studio", &mut fx.env, 0.0..=3.0, 0.02);
+            track(ui, "Exposure", &mut fx.exposure, 0.1..=3.0, 0.01);
+            v3(ui, "Light", &mut fx.light, 0.02);
             ui.horizontal(|ui| {
-                ui.label("Light");
-                for v in fx.light.iter_mut() {
-                    ui.add(DragValue::new(v).speed(0.02).range(-1.0..=1.0));
-                }
+                ui.label("Tone map");
+                combo(ui, "tonemap", &mut fx.tonemap, &["standard", "agx"]);
             });
+            file_row(ui, "HDRI", &mut fx.hdri, &["hdr", "exr"]);
+            if fx.hdri.is_some() {
+                ui.add(egui::Slider::new(&mut fx.hdri_intensity, 0.0..=3.0).text("HDRI intensity"));
+                ui.add(egui::Slider::new(&mut fx.hdri_rotation, -180.0..=180.0).text("HDRI turn"));
+            }
+            file_row(ui, "LUT", &mut fx.lut, &["cube"]);
+            if fx.lut.is_some() {
+                ui.add(egui::Slider::new(&mut fx.lut_strength, 0.0..=1.0).text("LUT strength"));
+            }
             ui.add(egui::Slider::new(&mut sc.fade, 0.0..=1.5).text("fade in/out"));
             file_row(ui, "Music", &mut sc.audio, &["mp3", "m4a", "wav", "aac"]);
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut sc.sync, "cut on the beat").on_hover_text("Find the music's tempo and first beat");
+                ui.checkbox(&mut sc.sfx, "sound design").on_hover_text("Whoosh on whips and zooms, swell on dissolves, hit on cuts");
+            });
+            ui.horizontal(|ui| {
+                ui.label("Master");
+                combo(ui, "codec", &mut sc.codec, &["h264", "prores", "prores4444"]);
+            });
         });
         ui.separator();
         ui.horizontal_wrapped(|ui| {
@@ -703,6 +721,7 @@ fn shot_ui(ui: &mut Ui, shot: &mut Shot, si: usize) {
             if d.model == "macbook" {
                 track(ui, "Lid", &mut d.lid, 0.0..=180.0, 0.5);
             }
+            track(ui, "Zoom", &mut d.zoom, 1.0..=6.0, 0.01);
             ui.add(egui::Slider::new(&mut d.float, 0.0..=2.0).text("float"));
             ui.add(egui::Slider::new(&mut d.brightness, 0.2..=1.6).text("brightness"));
         });
@@ -740,6 +759,11 @@ fn shot_ui(ui: &mut Ui, shot: &mut Shot, si: usize) {
                 egui::ComboBox::from_id_salt(("anim", si, i)).selected_text(o.anim.clone()).width(70.0).show_ui(ui, |ui| {
                     for a in ANIMS {
                         ui.selectable_value(&mut o.anim, a.into(), a);
+                    }
+                });
+                egui::ComboBox::from_id_salt(("layer", si, i)).selected_text(o.layer.clone()).width(56.0).show_ui(ui, |ui| {
+                    for l in ["front", "back"] {
+                        ui.selectable_value(&mut o.layer, l.into(), l);
                     }
                 });
                 ui.label("from");
@@ -852,6 +876,19 @@ fn combo(ui: &mut Ui, id: &str, v: &mut String, options: &[&str]) {
             ui.selectable_value(v, o.to_string(), *o);
         }
     });
+}
+
+/// A color swatch for a constant color; an animated one shows its first color and can be frozen.
+fn hue_ui(ui: &mut Ui, h: &mut scene::Hue) {
+    match h {
+        scene::Hue::Const(s) => color_hex(ui, s),
+        other => {
+            let first = other.first().to_string();
+            if ui.small_button(RichText::new("◆").color(TUNGSTEN)).on_hover_text(format!("Animated from {first}. Click to hold it")).clicked() {
+                *other = scene::Hue::Const(first);
+            }
+        }
+    }
 }
 
 fn opt_color(ui: &mut Ui, v: &mut Option<String>, fallback: &str) {

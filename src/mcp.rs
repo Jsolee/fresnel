@@ -2,7 +2,7 @@
 
 use crate::render::Renderer;
 use crate::scene::{self, Scene};
-use crate::{browser, export, media};
+use crate::{browser, check, export, media};
 use base64::Engine;
 use image::RgbaImage;
 use serde_json::{Value, json};
@@ -35,10 +35,18 @@ fn tools() -> Value {
           "inputSchema": { "type": "object", "required": ["url", "steps"], "properties": { "url": { "type": "string" }, "device": device, "setup": { "type": "array", "items": { "type": "object" }, "description": "Steps run before recording starts (e.g. jump to a section)." }, "steps": steps, "wait_ms": { "type": "integer", "default": 4000 } } } },
         { "name": "capture_simulator", "description": "Screenshot (seconds=0) or screen recording of the booted iOS Simulator, for native apps.",
           "inputSchema": { "type": "object", "properties": { "seconds": { "type": "number", "default": 0 } } } },
+        { "name": "capture_mac_app", "description": "Screenshot (seconds=0) or record the main window of a Mac app that is open on screen, for a MacBook `screen`. Use it to show desktop apps. macOS asks once for Screen Recording permission.",
+          "inputSchema": { "type": "object", "required": ["app"], "properties": { "app": { "type": "string", "description": "App name as in the Dock, e.g. \"Figma\"" }, "seconds": { "type": "number", "default": 0 } } } },
         { "name": "render_image", "description": "Render one frame of a scene to PNG and return it so you can check the look. Use it to iterate before rendering video.",
           "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "time": { "type": "number", "description": "Seconds into the scene (default: middle)" }, "output": { "type": "string" } } } },
         { "name": "render_video", "description": "Render the scene to an Instagram-ready H.264 mp4 on a background thread. Short renders come back in this call; longer ones return a job id for render_status. draft=true renders fast (30 fps, one sample, no motion blur).",
-          "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "output": { "type": "string" }, "draft": { "type": "boolean", "default": false } } } },
+          "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "output": { "type": "string" }, "draft": { "type": "boolean", "default": false },
+            "formats": { "type": "array", "items": { "type": "string" }, "description": "Also render these sizes from the same scene: story, post, square, landscape, 4k. Titles keep their size relative to the frame." },
+            "versions": { "type": "array", "items": { "type": "number" }, "description": "Cut-downs in seconds (e.g. [6, 15]): keeps the opening and the end card." } } } },
+        { "name": "check", "description": "Review a scene before rendering, like a director at the monitor: devices cut by the frame, a screen too small to read, titles over a device, under Instagram's bars or without enough contrast. Call it after render_image and before render_video; fix what it reports.",
+          "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop } } },
+        { "name": "brand", "description": "Read or save the brand kit that list_templates fills in: name, url, tagline, logo (png path), colors {base, accent, accent2, accent3, text}, font (path), lut (.cube), music (audio path). Pass `kit` to save it; call without arguments to read it.",
+          "inputSchema": { "type": "object", "properties": { "kit": { "type": "object" } } } },
         { "name": "render_status", "description": "Wait for a render_video job (up to ~45 s per call). Returns the mp4 path and a contact sheet when done, or the progress so far.",
           "inputSchema": { "type": "object", "required": ["job"], "properties": { "job": { "type": "integer" } } } },
         { "name": "open_in_app", "description": "Open the scene in the Fresnel Mac app for manual fine-tuning (live preview, timeline, export). The app follows later edits made through this server.",
@@ -85,13 +93,58 @@ fn output(args: &Value, ext: &str) -> PathBuf {
 }
 
 fn parse_scene(args: &Value) -> Result<Scene, String> {
-    let s: Scene = serde_json::from_value(args["scene"].clone()).map_err(|e| format!("invalid scene: {e}. Call `guide` for the format."))?;
+    let mut s: Scene = serde_json::from_value(args["scene"].clone()).map_err(|e| format!("invalid scene: {e}. Call `guide` for the format."))?;
+    if let Some(e) = export::prepare(&mut s) {
+        return Err(format!("sync: {e}"));
+    }
     if s.shots.is_empty() {
         return Err("scene needs at least one shot".into());
     }
     // the app watches this file, so AI edits land in the open editor
     let _ = std::fs::write(scene::workdir("").join("current.json"), serde_json::to_string_pretty(&s).unwrap_or_default());
     Ok(s)
+}
+
+fn brand_kit() -> Option<Value> {
+    std::fs::read_to_string(scene::workdir("").join("brand.json")).ok().and_then(|t| serde_json::from_str(&t).ok())
+}
+
+/// Fills a template with the brand kit: its colors replace the neutral palette, its logo, url, tagline,
+/// font, LUT and music go where the template expects them.
+fn apply_brand(template: &str, kit: Option<&Value>) -> String {
+    let Some(k) = kit else { return template.to_string() };
+    let c = |name: &str| k["colors"][name].as_str().map(String::from);
+    let mut t = template.to_string();
+    for (from, key) in [("#e6e8f0", "accent"), ("#4f5fd6", "accent"), ("#9fb4ff", "accent2"), ("#8890a8", "accent2"), ("#1c1e26", "accent3"), ("#14183a", "accent3"), ("#f5f5f7", "text")] {
+        if let Some(v) = c(key) {
+            t = t.replace(from, &v);
+        }
+    }
+    if let Some(v) = c("base") {
+        t = t.replace("\"#000000\"", &format!("\"{v}\""));
+    }
+    for (from, key) in [("LOGO_PNG", "logo"), ("yourapp.com", "url"), ("The promise in one line", "tagline")] {
+        if let Some(v) = k[key].as_str() {
+            t = t.replace(from, v);
+        }
+    }
+    let Ok(mut s) = serde_json::from_str::<Value>(&t) else { return t };
+    if let Some(font) = k["font"].as_str() {
+        for shot in s["shots"].as_array_mut().into_iter().flatten() {
+            for o in shot["overlays"].as_array_mut().into_iter().flatten() {
+                o["font"] = json!(font);
+            }
+        }
+    }
+    if let Some(lut) = k["lut"].as_str() {
+        s["effects"]["lut"] = json!(lut);
+    }
+    if let Some(m) = k["music"].as_str() {
+        s["audio"] = json!(m);
+        s["sync"] = json!(true);
+        s["sfx"] = json!(true);
+    }
+    serde_json::to_string_pretty(&s).unwrap_or(t)
 }
 
 fn warnings(r: &mut Renderer) -> Vec<Value> {
@@ -142,7 +195,26 @@ impl Server {
         let wait = args["wait_ms"].as_u64().unwrap_or(4000).min(30000) as u32;
         match name {
             "guide" => Ok(vec![text(GUIDE)]),
-            "list_templates" => Ok(TEMPLATES.iter().map(|(n, d, j)| text(format!("## {n}\n{d}\n```json\n{j}\n```"))).collect()),
+            "list_templates" => {
+                let kit = brand_kit();
+                Ok(TEMPLATES.iter().map(|(n, d, j)| text(format!("## {n}\n{d}\n```json\n{}\n```", apply_brand(j, kit.as_ref())))).collect())
+            }
+            "check" => {
+                let sc = parse_scene(args)?;
+                let r = self.gpu()?;
+                let found = check::check(r, &sc);
+                Ok(vec![text(if found.is_empty() { "No problems found. Ready to render.".to_string() } else { format!("{} things to fix:\n- {}", found.len(), found.join("\n- ")) })])
+            }
+            "brand" => {
+                let path = scene::workdir("").join("brand.json");
+                if let Some(kit) = args.get("kit").filter(|k| k.is_object()) {
+                    std::fs::write(&path, serde_json::to_string_pretty(kit).unwrap_or_default()).map_err(|e| e.to_string())?;
+                }
+                Ok(vec![text(match brand_kit() {
+                    Some(k) => format!("Brand kit ({}):\n{}", path.display(), serde_json::to_string_pretty(&k).unwrap_or_default()),
+                    None => "No brand kit yet. Pass `kit` to save one.".into(),
+                })])
+            }
             "capture_url" => {
                 let url = args["url"].as_str().ok_or("url is required")?;
                 let p = browser::capture_url(url, device, &steps, wait, args["full_page"].as_bool().unwrap_or(false))?;
@@ -153,6 +225,11 @@ impl Server {
                 let url = args["url"].as_str().ok_or("url is required")?;
                 let p = browser::record_url(url, device, &args.get("setup").cloned().unwrap_or(json!([])), &steps, wait)?;
                 Ok(vec![text(format!("{} — use it as a device `screen`.", p.display()))])
+            }
+            "capture_mac_app" => {
+                let app = args["app"].as_str().ok_or("app is required")?;
+                let p = media::capture_mac_app(app, args["seconds"].as_f64().unwrap_or(0.0) as f32)?;
+                Ok(vec![text(format!("{} — use it as a MacBook `screen`.", p.display()))])
             }
             "capture_simulator" => {
                 let p = media::capture_simulator(args["seconds"].as_f64().unwrap_or(0.0) as f32)?;
@@ -174,16 +251,42 @@ impl Server {
                     sc.fps = 30;
                     sc.quality = 1;
                 }
-                let out = output(args, "mp4");
+                let out = output(args, if sc.codec.starts_with("prores") { "mov" } else { "mp4" });
+                let formats: Vec<String> = args["formats"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).filter(|v: &Vec<String>| !v.is_empty()).unwrap_or_else(|| vec![sc.size.clone()]);
+                let versions: Vec<Option<f32>> = args["versions"].as_array().map(|a| a.iter().filter_map(|v| v.as_f64()).map(|v| Some(v as f32)).collect()).filter(|v: &Vec<Option<f32>>| !v.is_empty()).unwrap_or(vec![None]);
                 let job: Job = Arc::new(Mutex::new((0.0, None)));
                 let (j, sc2, out2) = (job.clone(), sc.clone(), out.clone());
                 std::thread::spawn(move || {
                     let res = (|| -> Result<Vec<Value>, String> {
                         let mut r = Renderer::headless()?;
                         let jj = j.clone();
-                        let sheet = export::render_video(&mut r, &sc2, &out2, &mut |p| jj.lock().unwrap().0 = p)?;
-                        let _ = std::fs::write(out2.with_extension("json"), serde_json::to_string_pretty(&sc2).unwrap_or_default());
-                        let mut c = vec![text(format!("{} ({:.1}s, {}x{} @ {} fps)", out2.display(), sc2.duration(), sc2.dims().0, sc2.dims().1, sc2.fps)), image_content(&sheet, 1400)];
+                        let total = (formats.len() * versions.len()) as f32;
+                        let many = total > 1.0;
+                        let mut c = vec![];
+                        let mut k = 0.0;
+                        for f in &formats {
+                            for v in &versions {
+                                let mut s = export::reframe(&sc2, f);
+                                if let Some(secs) = v {
+                                    s = export::cutdown(&s, *secs);
+                                }
+                                let o = if many {
+                                    let stem = out2.file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+                                    let ext = out2.extension().map(|x| x.to_string_lossy().to_string()).unwrap_or("mp4".into());
+                                    out2.with_file_name(format!("{stem}-{f}{}.{ext}", v.map(|x| format!("-{x}s")).unwrap_or_default()))
+                                } else {
+                                    out2.clone()
+                                };
+                                let base = k;
+                                let sheet = export::render_video(&mut r, &s, &o, &mut |p| jj.lock().unwrap().0 = (base + p) / total)?;
+                                let _ = std::fs::write(o.with_extension("json"), serde_json::to_string_pretty(&s).unwrap_or_default());
+                                c.push(text(format!("{} ({:.1}s, {}x{} @ {} fps)", o.display(), s.duration(), s.dims().0, s.dims().1, s.fps)));
+                                if k == 0.0 {
+                                    c.push(image_content(&sheet, 1400));
+                                }
+                                k += 1.0;
+                            }
+                        }
                         c.extend(warnings(&mut r));
                         Ok(c)
                     })();

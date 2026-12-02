@@ -19,7 +19,8 @@
     "vignette": 0.25,
     "grain": 0.03,
     "glint": 1.1,
-    "motion_blur": 0.5
+    "motion_blur": 0.5,
+    "tonemap": "agx"
   },
   "shots": [
     {

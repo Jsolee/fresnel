@@ -46,6 +46,11 @@ struct G {
   bg_c: vec4<f32>,        // third background color, w: motion speed
   bg_d: vec4<f32>,        // fourth background color, w: image opacity
   bg_e: vec4<f32>,        // image position xy, size (frame widths), w: 0 none 1 cover 2 contain
+  bd0: vec4<f32>,         // world backdrop plane: normal, offset
+  bd1: vec4<f32>,         // backdrop right axis, w: world height of one frame at the backdrop
+  bd2: vec4<f32>,         // backdrop origin (the first device), w: 1 when the backdrop lives in the world
+  look: vec4<f32>,        // LUT size (0 none), LUT strength, tone map (0 standard 1 agx), HDRI intensity (0 none)
+  look2: vec4<f32>,       // HDRI rotation (rad), HDRI top mip
   devs: array<Dev, 4>,
 };
 
@@ -56,6 +61,16 @@ struct G {
 @group(0) @binding(4) var tex2: texture_2d<f32>;
 @group(0) @binding(5) var tex3: texture_2d<f32>;
 @group(0) @binding(6) var texbg: texture_2d<f32>;
+@group(0) @binding(7) var texhdri: texture_2d<f32>;
+@group(0) @binding(8) var texlut: texture_3d<f32>;
+
+// An equirectangular studio HDRI, blurred with roughness through its mips.
+fn hdri(d: vec3<f32>, rough: f32) -> vec3<f32> {
+  let a = g.look2.x;
+  let r = vec3<f32>(d.x * cos(a) - d.z * sin(a), d.y, d.x * sin(a) + d.z * cos(a));
+  let uv = vec2<f32>(atan2(r.x, -r.z) / 6.2831853 + 0.5, acos(clamp(r.y, -1.0, 1.0)) / 3.14159265);
+  return textureSampleLevel(texhdri, samp, uv, sqrt(rough) * g.look2.y).rgb;
+}
 
 struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
 
@@ -334,6 +349,13 @@ fn hemi(n: vec3<f32>) -> vec3<f32> {
 fn env(d: vec3<f32>, rough: f32) -> vec3<f32> {
   let k = g.ground.w;
   var c: vec3<f32>;
+  if (g.look.w > 0.0) {
+    c = hdri(d, rough) * g.look.w * k;
+    if (g.sweep.w > 0.0) {
+      c += g.sweep.w * 9.0 * mix(vec3<f32>(1.0), g.key_col.rgb, 0.3) * softbox(d, g.sweep.xyz, vec2<f32>(0.02, 2.2), rough);
+    }
+    return c;
+  }
   if (set_kind() > 0) {
     let room = g.set_col.rgb * (g.fill.rgb + g.key_col.rgb * g.key_pos.w * 0.3);
     c = mix(room * 0.6, room, smoothstep(-0.6, 0.1, d.y)) * mix(1.0, 0.35, smoothstep(0.3, 1.0, d.y));
@@ -346,6 +368,10 @@ fn env(d: vec3<f32>, rough: f32) -> vec3<f32> {
   c += k * 3.0 * g.rim_l.rgb * softbox(d, LEFT_L, vec2<f32>(0.12, 1.3), rough);
   c += k * 1.4 * g.fill.rgb * softbox(d, TOP_L, vec2<f32>(1.0, 0.09), rough);
   c += k * 1.0 * softbox(d, SWEEP_L, vec2<f32>(0.45, 0.3), rough) * (g.fill.rgb + vec3<f32>(0.3));
+  if (set_kind() == 0) {
+    // a large, dim card front-left: the soft sheen a studio leaves on glass
+    c += k * 0.35 * softbox(d, normalize(vec3<f32>(-0.35, 0.55, 0.76)), vec2<f32>(1.1, 0.8), max(rough, 0.25)) * vec3<f32>(1.0, 0.98, 0.95);
+  }
   if (g.sweep.w > 0.0) {
     c += g.sweep.w * 9.0 * mix(vec3<f32>(1.0), g.key_col.rgb, 0.3) * softbox(d, g.sweep.xyz, vec2<f32>(0.02, 2.2), rough);
   }
@@ -354,6 +380,9 @@ fn env(d: vec3<f32>, rough: f32) -> vec3<f32> {
 
 fn irradiance(p: vec3<f32>, n: vec3<f32>, sh: f32) -> vec3<f32> {
   let k = g.ground.w;
+  if (g.look.w > 0.0) {
+    return hdri(n, 1.0) * g.look.w * k + k * 1.7 * key_light(p, n) * sh * 0.5;
+  }
   var c = hemi(n) * k;
   if (set_kind() == 0) {
     c += mix(vec3<f32>(0.02), sky_tint() + vec3<f32>(0.06), n.y * 0.5 + 0.5) * k * 0.6;
@@ -367,7 +396,7 @@ fn irradiance(p: vec3<f32>, n: vec3<f32>, sh: f32) -> vec3<f32> {
 
 // ---------------------------------------------------------------- materials
 
-struct Mat { albedo: vec3<f32>, metal: f32, rough: f32, emit: vec3<f32> };
+struct Mat { albedo: vec3<f32>, metal: f32, rough: f32, emit: vec3<f32>, aniso: f32 };
 
 fn screen_sample(slot: i32, uv: vec2<f32>, lod: f32) -> vec3<f32> {
   switch slot {
@@ -391,8 +420,11 @@ fn screen_tex_h(slot: i32) -> f32 {
 
 // sp: point relative to the screen center (local units). Returns linear emitted color.
 fn screen_color(sp: vec2<f32>, d: Dev, t: f32, nov: f32) -> vec3<f32> {
-  let su = sp.x / d.scr.x * 0.5 + 0.5;
-  let sv = 0.5 - sp.y / d.scr.y * 0.5;
+  // screen zoom: centre and factor ride in the rotation's unused 4th column
+  let z = max(d.inv_rot[3].z, 1.0);
+  let zc = d.inv_rot[3].xy;
+  let su = zc.x + (sp.x / d.scr.x * 0.5 + 0.5 - zc.x) / z;
+  let sv = zc.y + (0.5 - sp.y / d.scr.y * 0.5 - zc.y) / z;
   let uv = vec2<f32>(0.5 + (su - 0.5) * d.uvp.x, d.uvp.z + sv * d.uvp.y);
   let slot = i32(round(d.misc.z));
   if (slot < 0) {
@@ -400,7 +432,7 @@ fn screen_color(sp: vec2<f32>, d: Dev, t: f32, nov: f32) -> vec3<f32> {
   }
   let pix_world = 2.0 * t * g.cam_up.w / g.res.y;
   let texel_world = 2.0 * d.scr.y * d.pos.w / (screen_tex_h(slot) * d.uvp.y);
-  let lod = max(log2(pix_world / texel_world) + 0.5 * log2(1.0 / max(nov, 0.2)) - 0.25, 0.0);
+  let lod = max(log2(pix_world / texel_world) + 0.5 * log2(1.0 / max(nov, 0.2)) - 0.25 - log2(z), 0.0);
   return screen_sample(slot, uv, lod) * d.uvp.w;
 }
 
@@ -416,6 +448,20 @@ fn mat_phone(lp: vec3<f32>, ln: vec3<f32>, d: Dev, t: f32, nov: f32) -> Mat {
   m.albedo = col;
   m.metal = 1.0;
   m.rough = 0.22;
+  // the frame: brushed titanium, polished chamfers where it meets the glass, antenna bands
+  let on_face = abs(lp.z) > hb.z - 0.004 && abs(ln.z) > 0.3;
+  if (!on_face) {
+    m.aniso = 1.0;
+    m.rough = 0.26;
+    if (abs(ln.z) > 0.25) { m.rough = 0.07; m.aniso = 0.0; m.albedo = col * 1.06 + vec3<f32>(0.015); }
+    if (model <= 1) {
+      let long_side = abs(ln.x) > 0.6;
+      let band = select(abs(abs(lp.x) - (hb.x - 0.13)), abs(abs(lp.y) - (hb.y - 0.17)), long_side);
+      if (band < 0.0045 && (long_side || abs(ln.y) > 0.6)) {
+        m.albedo = col * 0.42 + vec3<f32>(0.01); m.metal = 0.0; m.rough = 0.45; m.aniso = 0.0;
+      }
+    }
+  }
   if (lp.z < -hb.z + 0.004 && ln.z < -0.3) {
     m.albedo = col * 0.85;
     m.metal = 0.0;
@@ -518,7 +564,18 @@ fn shade(p: vec3<f32>, rd: vec3<f32>, di: i32, t: f32, full: bool, j: f32) -> ve
   // dark metals (space black titanium) still reflect about a sixth of the light
   let f0 = mix(vec3<f32>(0.04), max(m.albedo, vec3<f32>(0.16)), m.metal);
   let fr = f0 + (max(vec3<f32>(1.0 - m.rough), f0) - f0) * pow(1.0 - nov, 5.0);
-  let spec = env(reflect(rd, n), m.rough) * fr * occ * mix(0.55, 1.0, sh);
+  let r = reflect(rd, n);
+  var envc: vec3<f32>;
+  if (m.aniso > 0.0) {
+    // brushed metal: the reflection smears along the frame's length
+    let tw = vec3<f32>(d.inv_rot[0][1], d.inv_rot[1][1], d.inv_rot[2][1]);
+    let t = normalize(tw - n * dot(tw, n) + vec3<f32>(1e-5));
+    let s = 0.32 * m.aniso;
+    envc = (env_at(p, normalize(r - t * s), m.rough) + env_at(p, r, m.rough * 0.5) * 2.0 + env_at(p, normalize(r + t * s), m.rough)) * 0.25;
+  } else {
+    envc = env_at(p, r, m.rough);
+  }
+  let spec = envc * fr * occ * mix(0.55, 1.0, sh);
   let diff = (1.0 - m.metal) * m.albedo * irradiance(p, n, sh) * occ * (vec3<f32>(1.0) - fr);
   let mask = select(0.0, 1.0, dot(m.emit, vec3<f32>(1.0)) > 0.0);
   return vec4<f32>(diff + spec + m.emit * (vec3<f32>(1.0) - fr) / 0.96, mask);
@@ -606,6 +663,33 @@ fn bg_beams(uv: vec2<f32>, aspect: f32, t: f32) -> vec3<f32> {
   return col;
 }
 
+// Distance along a ray to the world backdrop (negative when it misses).
+fn backdrop_t(ro: vec3<f32>, rd: vec3<f32>) -> f32 {
+  let den = dot(rd, g.bd0.xyz);
+  if (g.bd2.w < 0.5 || den > -1e-4) { return -1.0; }
+  return -(dot(ro, g.bd0.xyz) + g.bd0.w) / den;
+}
+
+// Frame-like coordinates (0..1, y down) of a point on the backdrop, centred on the first device.
+fn backdrop_uv(p: vec3<f32>) -> vec2<f32> {
+  let aspect = g.res.x / g.res.y;
+  let o = p - g.bd2.xyz;
+  let q = vec2<f32>(dot(o, g.bd1.xyz), -o.y) / g.bd1.w;
+  return vec2<f32>(q.x / aspect + 0.5, q.y + 0.5);
+}
+
+// What a reflection sees: the studio, plus the backdrop when the ray reaches it (blurred toward its mean when rough).
+fn env_at(p: vec3<f32>, d: vec3<f32>, rough: f32) -> vec3<f32> {
+  var c = env(d, rough);
+  let t = backdrop_t(p, d);
+  if (t > 0.0) {
+    let b = background(backdrop_uv(p + d * t));
+    let mean = g.bg_a.rgb + 0.35 * (g.bg_b.rgb + g.bg_c.rgb + g.bg_d.rgb);
+    c += mix(b, mean, clamp(rough * 2.5, 0.0, 1.0)) * 0.9;
+  }
+  return c;
+}
+
 fn background(uv: vec2<f32>) -> vec3<f32> {
   let aspect = g.res.x / g.res.y;
   let kind = i32(g.bg_b.w + 0.5);
@@ -685,6 +769,11 @@ fn fs_scene(in: VOut) -> @location(0) vec4<f32> {
     if (tp > 0.0) { tmax = tp; }
     let h = march(ro, rd, tmax);
     col = background(in.uv);
+    var tb = -1.0;
+    if (g.bd2.w > 0.5) {
+      tb = backdrop_t(ro, rd);
+      if (tb > 0.0) { col = background(backdrop_uv(ro + rd * tb)); } else { col = g.bg_a.rgb; }
+    }
     if (h.x > 0.0) {
       let sc = shade(ro + rd * h.x, rd, i32(h.y), h.x, true, 0.0);
       col = sc.rgb;
@@ -706,6 +795,8 @@ fn fs_scene(in: VOut) -> @location(0) vec4<f32> {
         }
       }
       depth = tp;
+    } else if (tb > 0.0) {
+      depth = tb;
     }
   }
   // haze: the key's beam made visible, plus a little depth fog
@@ -814,6 +905,25 @@ fn grade(c: vec3<f32>) -> vec3<f32> {
   return 0.18 * pow(x / 0.18, vec3<f32>(g.grade1.w));
 }
 
+// AgX (Sobotka), minimal fit: highlights desaturate and roll to white like film.
+fn agx(c: vec3<f32>) -> vec3<f32> {
+  let inset = mat3x3<f32>(0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+                          0.0784335999999992, 0.878468636469772, 0.0784336,
+                          0.0792237451477643, 0.0791661274605434, 0.879142973793104);
+  let outset = mat3x3<f32>(1.19687900512017, -0.0528968517574562, -0.0529716355144438,
+                           -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
+                           -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
+  let lo = -12.47393;
+  let hi = 4.026069;
+  var v = inset * max(c, vec3<f32>(1e-10));
+  v = (clamp(log2(v), vec3<f32>(lo), vec3<f32>(hi)) - lo) / (hi - lo);
+  let v2 = v * v;
+  let v4 = v2 * v2;
+  v = 15.5 * v4 * v2 - 40.14 * v4 * v + 31.96 * v4 - 6.868 * v2 * v + 0.4298 * v2 + 0.1191 * v - 0.00232;
+  v = outset * v;
+  return pow(max(v, vec3<f32>(0.0)), vec3<f32>(2.2));
+}
+
 fn shoulder(c: vec3<f32>) -> vec3<f32> {
   let s = 0.92;
   let x = max(c - vec3<f32>(s), vec3<f32>(0.0));
@@ -830,7 +940,16 @@ fn fs_comp(in: VOut) -> @location(0) vec4<f32> {
   c = mix(grade(c), c, select(0.0, g.trans.w, a.a < 0.0));
   let v = length(in.uv - 0.5) * 1.414;
   c *= 1.0 - g.post.z * smoothstep(0.25, 1.15, v);
-  var s = to_srgb(shoulder(max(c, vec3<f32>(0.0))));
+  var tm = shoulder(max(c, vec3<f32>(0.0)));
+  // AgX on the scene; the app's screen keeps the plain curve so its colors stay true
+  if (g.look.z > 0.5) { tm = mix(agx(c * 1.6), tm, select(0.0, g.trans.w, a.a < 0.0)); }
+  var s = to_srgb(clamp(tm, vec3<f32>(0.0), vec3<f32>(1.0)));
+  // the brand's LUT, on the display-referred image
+  if (g.look.x > 1.5) {
+    let n = g.look.x;
+    let l = textureSampleLevel(texlut, samp, s * ((n - 1.0) / n) + vec3<f32>(0.5 / n), 0.0).rgb;
+    s = mix(s, l, g.look.y);
+  }
   let n = hash12(in.pos.xy + vec2<f32>(g.post2.z * 17.0, g.post2.z * 31.0)) - 0.5;
   s += vec3<f32>(n) * (g.post.w * 0.12 + 1.5 / 255.0);
   s = mix(s, vec3<f32>(1.0), g.trans.y);
