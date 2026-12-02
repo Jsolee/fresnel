@@ -83,7 +83,9 @@ pub fn fix(r: &mut Renderer, scene: &Scene) -> (Scene, Vec<String>, Vec<String>)
                 Fix::TitleSize(si, oi) => s.shots[si].overlays[oi].size *= 0.88,
                 Fix::TitleColor(si, oi, c) => s.shots[si].overlays[oi].color = c.into(),
             }
-            done.push(msg);
+            if !done.contains(&msg) {
+                done.push(msg);
+            }
         }
         for (si, k) in camera {
             scale(&mut s.shots[si].camera.distance, k);
@@ -217,14 +219,21 @@ fn review(r: &mut Renderer, scene: &Scene) -> Vec<(String, Fix)> {
                     }
                     if !lum.is_empty() {
                         lum.sort_by(|a, b| a.total_cmp(b));
-                        let fg = luminance(crate::scene::color(&o.color));
                         // judge against the busiest part behind it: the brightest areas under light text, the darkest under dark text
                         let mid = lum[lum.len() / 2];
-                        let bg = lum[((lum.len() - 1) as f32 * if fg > mid { 0.85 } else { 0.15 }) as usize];
-                        let ratio = (fg.max(bg) + 0.05) / (fg.min(bg) + 0.05);
+                        let pick = |q: f32| lum[((lum.len() - 1) as f32 * q) as usize];
+                        let ratio = |fg: f32| {
+                            let bg = pick(if fg > mid { 0.85 } else { 0.15 });
+                            (fg.max(bg) + 0.05) / (fg.min(bg) + 0.05)
+                        };
+                        let now = ratio(luminance(crate::scene::color(&o.color)));
                         let need = if o.size * wf / 1080.0 >= 0.03 * hf { 3.0 } else { 4.5 };
-                        if ratio < need {
-                            note(si, t, format!("contrast{text}"), format!("“{text}” has {ratio:.1}:1 contrast against its background (needs {need}:1); change its color, darken the backdrop or move it"), Fix::TitleColor(si, oi, if bg > 0.18 { "#111114" } else { "#f5f5f7" }));
+                        if now < need {
+                            // recolor only when white or near-black clears the bar; a busy background needs a human
+                            let (light, dark) = (ratio(luminance(crate::scene::color("#f5f5f7"))), ratio(luminance(crate::scene::color("#111114"))));
+                            let fix = if light.max(dark) < need { Fix::None } else if light >= dark { Fix::TitleColor(si, oi, "#f5f5f7") } else { Fix::TitleColor(si, oi, "#111114") };
+                            let how = if matches!(fix, Fix::None) { "the background behind it is too busy for any color: darken the backdrop or move it" } else { "change its color, darken the backdrop or move it" };
+                            note(si, t, format!("contrast{text}"), format!("“{text}” has {:.1}:1 contrast against its background (needs {need}:1); {how}", (now * 10.0).floor() / 10.0), fix);
                         }
                     }
                 }

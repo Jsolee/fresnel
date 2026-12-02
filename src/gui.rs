@@ -1,6 +1,6 @@
 use crate::render::Renderer;
 use crate::scene::{self, Device, Overlay, Scene, Shot, Track, V3};
-use crate::{export, mcp};
+use crate::{check, export, mcp};
 use eframe::egui::{self, Color32, DragValue, RichText, Ui, pos2, vec2};
 use eframe::wgpu;
 use std::ops::RangeInclusive;
@@ -38,6 +38,15 @@ pub fn run(path: PathBuf) -> eframe::Result {
 
 type Job = Arc<Mutex<(f32, Option<Result<PathBuf, String>>)>>;
 
+type Review = Arc<Mutex<Option<Result<(Scene, Vec<String>, Vec<String>), String>>>>;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Out {
+    Still,
+    Video,
+    Board,
+}
+
 struct App {
     path: PathBuf,
     scene: Scene,
@@ -55,7 +64,9 @@ struct App {
     json: String,
     json_err: Option<String>,
     show_json: bool,
-    job: Option<(Job, bool)>,
+    job: Option<(Job, Out)>,
+    /// A running or finished `check`: the scene it looked at, then the fixed scene, what it fixed and what is left.
+    review: Option<(Review, Scene)>,
     status: String,
     done: Option<PathBuf>,
     wordmark: Option<egui::TextureHandle>,
@@ -153,6 +164,7 @@ impl App {
             json_err: None,
             show_json: false,
             job: None,
+            review: None,
             status: String::new(),
             done: None,
             wordmark,
@@ -247,15 +259,24 @@ impl App {
         }
     }
 
-    fn start_export(&mut self, ctx: &egui::Context, png: bool) {
-        let ext = if png { "png" } else { "mp4" };
-        let Some(out) = rfd::FileDialog::new().set_directory(scene::workdir("renders")).set_file_name(format!("fresnel.{ext}")).save_file() else { return };
+    fn start_export(&mut self, ctx: &egui::Context, kind: Out) {
+        let out = if kind == Out::Board {
+            let stem = self.path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or("scene".into());
+            scene::workdir("renders").join(format!("{stem}-storyboard.png"))
+        } else {
+            let ext = if kind == Out::Still { "png" } else { "mp4" };
+            let Some(out) = rfd::FileDialog::new().set_directory(scene::workdir("renders")).set_file_name(format!("fresnel.{ext}")).save_file() else { return };
+            out
+        };
         let job: Job = Arc::new(Mutex::new((0.0, None)));
         let (j, scene, t, ctx) = (job.clone(), self.scene.clone(), self.t, ctx.clone());
         std::thread::spawn(move || {
             let res = (|| -> Result<PathBuf, String> {
                 let mut r = Renderer::headless()?;
-                if png {
+                if kind == Out::Board {
+                    export::storyboard(&mut r, &scene)?.save(&out).map_err(|e| e.to_string())?;
+                    let _ = std::process::Command::new("open").arg(&out).status();
+                } else if kind == Out::Still {
                     export::render_png(&mut r, &scene, t, &out)?;
                 } else {
                     let jj = j.clone();
@@ -270,7 +291,7 @@ impl App {
             j.lock().unwrap().1 = Some(res);
             ctx.request_repaint();
         });
-        self.job = Some((job, png));
+        self.job = Some((job, kind));
     }
 
     fn toolbar(&mut self, ui: &mut Ui) {
@@ -329,11 +350,17 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.toggle_value(&mut self.show_json, "JSON").on_hover_text("Edit the scene as JSON");
                 let busy = self.job.is_some();
-                if ui.add_enabled(!busy, egui::Button::new(RichText::new("Render video").color(INK)).fill(TUNGSTEN)).on_hover_text("Export the whole scene as mp4").clicked() {
-                    self.start_export(ui.ctx(), false);
+                if ui.add_enabled(!busy, egui::Button::new(RichText::new("Render video").color(INK)).fill(TUNGSTEN)).on_hover_text("Export the whole scene as mp4, or as a looping .gif or .webp").clicked() {
+                    self.start_export(ui.ctx(), Out::Video);
                 }
                 if ui.add_enabled(!busy, egui::Button::new("Still")).on_hover_text("Export this frame as png").clicked() {
-                    self.start_export(ui.ctx(), true);
+                    self.start_export(ui.ctx(), Out::Still);
+                }
+                if ui.add_enabled(!busy, egui::Button::new("Storyboard")).on_hover_text("The whole film on one image: start, middle and end of every shot").clicked() {
+                    self.start_export(ui.ctx(), Out::Board);
+                }
+                if ui.add_enabled(self.review.is_none(), egui::Button::new("Check")).on_hover_text("Review every shot like a director: cropped devices, unreadable screens, titles over a device or without contrast").clicked() {
+                    self.start_check(ui.ctx());
                 }
                 if let Some((job, _)) = &self.job {
                     let (p, res) = { let g = job.lock().unwrap(); (g.0, g.1.clone()) };
@@ -541,6 +568,69 @@ impl App {
         });
     }
 
+    fn start_check(&mut self, ctx: &egui::Context) {
+        let rv: Review = Arc::new(Mutex::new(None));
+        let (rv2, sc, ctx) = (rv.clone(), self.scene.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let res = Renderer::headless().map(|mut r| check::fix(&mut r, &sc));
+            *rv2.lock().unwrap() = Some(res);
+            ctx.request_repaint();
+        });
+        self.review = Some((rv, self.scene.clone()));
+    }
+
+    fn review_ui(&mut self, ui: &mut Ui) {
+        let Some((rv, src)) = self.review.clone() else { return };
+        let res = rv.lock().unwrap().clone();
+        let mut close = false;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Check").color(BONE));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| close = ui.small_button("×").clicked());
+        });
+        ui.separator();
+        match res {
+            None => {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Reviewing every shot…");
+                });
+            }
+            Some(Err(e)) => {
+                ui.label(e);
+            }
+            Some(Ok((fixed, done, left))) => {
+                if done.is_empty() && left.is_empty() {
+                    ui.label("No problems found. Ready to render.");
+                }
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    if !done.is_empty() {
+                        ui.label(RichText::new(format!("{} Fresnel can fix", done.len())).color(TUNGSTEN));
+                        for f in &done {
+                            ui.label(RichText::new(f).weak());
+                        }
+                        let fresh = self.scene == src;
+                        if ui.add_enabled(fresh, egui::Button::new(RichText::new("Apply fixes").color(INK)).fill(TUNGSTEN)).on_disabled_hover_text("The scene changed since: check again").clicked() {
+                            self.status = format!("Applied {} fixes", done.len());
+                            self.set_scene(fixed.clone());
+                            self.last_edit = Instant::now();
+                            close = true;
+                        }
+                        ui.add_space(10.0);
+                    }
+                    if !left.is_empty() {
+                        ui.label(RichText::new(format!("{} to fix by hand", left.len())).color(BONE));
+                        for f in &left {
+                            ui.label(RichText::new(f).weak());
+                        }
+                    }
+                });
+            }
+        }
+        if close {
+            self.review = None;
+        }
+    }
+
     fn json_ui(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             if ui.button("Apply").clicked() {
@@ -612,8 +702,16 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         if let Some((path, n)) = &mut self.snapshot {
-            *n += 1;
             ctx.request_repaint();
+            // FRESNEL_SNAPSHOT_CHECK=1 opens the check panel and waits for it
+            if std::env::var("FRESNEL_SNAPSHOT_CHECK").is_ok() && self.review.is_none() && *n == 0 {
+                *n = 1;
+                self.start_check(&ctx);
+                return;
+            }
+            if !self.review.as_ref().is_some_and(|(r, _)| r.lock().unwrap().is_none()) {
+                *n += 1;
+            }
             if *n == 60 {
                 let path = path.clone();
                 ctx.request_screenshot(move |img| {
@@ -652,6 +750,9 @@ impl eframe::App for App {
         });
         if self.show_json {
             egui::Panel::right("json").resizable(true).default_size(420.0).show(ui, |ui| self.json_ui(ui));
+        }
+        if self.review.is_some() {
+            egui::Panel::right("review").resizable(true).default_size(340.0).show(ui, |ui| self.review_ui(ui));
         }
         egui::Panel::bottom("timeline").show(ui, |ui| self.timeline(ui));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(INK)).show(ui, |ui| self.preview(ui, frame));

@@ -41,7 +41,7 @@ fn tools() -> Value {
           "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "time": { "type": "number", "description": "Seconds into the scene (default: middle)" }, "output": { "type": "string" } } } },
         { "name": "storyboard", "description": "The whole film on one image: a row per shot (start, middle, end) labelled with its timing, transition and moves. Use it to judge the edit and pacing before render_video.",
           "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "output": { "type": "string" } } } },
-        { "name": "render_video", "description": "Render the scene to an Instagram-ready H.264 mp4 on a background thread. Short renders come back in this call; longer ones return a job id for render_status. draft=true renders fast (30 fps, one sample, no motion blur).",
+        { "name": "render_video", "description": "Render the scene to an Instagram-ready H.264 mp4 on a background thread. Short renders come back in this call; longer ones return a job id for render_status. draft=true renders fast (30 fps, one sample, no motion blur). An `output` ending in .gif or .webp makes a looping GIF or animated WebP (for a README, Dribbble or chat).",
           "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "output": { "type": "string" }, "draft": { "type": "boolean", "default": false },
             "formats": { "type": "array", "items": { "type": "string" }, "description": "Also render these sizes from the same scene: story, post, square, landscape, 4k. Titles keep their size relative to the frame." },
             "versions": { "type": "array", "items": { "type": "number" }, "description": "Cut-downs in seconds (e.g. [6, 15]): keeps the opening and the end card." } } } },
@@ -88,7 +88,7 @@ fn output(args: &Value, ext: &str) -> PathBuf {
             if let Some(d) = p.parent() {
                 let _ = std::fs::create_dir_all(d);
             }
-            p.with_extension(ext)
+            if matches!(p.extension().and_then(|e| e.to_str()), Some("gif" | "webp")) { p } else { p.with_extension(ext) }
         }
         None => scene::workdir("renders").join(format!("fresnel-{}.{ext}", stamp())),
     }

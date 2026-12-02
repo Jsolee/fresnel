@@ -3,20 +3,125 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Fresnel · Your app, under studio light</title>
-  <meta name="description" content="Fresnel films your live app on 3D devices, lights it like a product and cuts the ad on your Mac. Claude directs it from a chat.">
+  <title>Fresnel · 3D app mockups and product videos on your Mac</title>
+  <meta name="description" content="Turn your live app into 3D device mockups and product videos with studio light and real camera moves, rendered on your Mac and directed by Claude over MCP.">
+  <link rel="canonical" href="https://fresnel.jsolee.workers.dev/">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-video-preview:-1, max-snippet:-1">
   <meta name="theme-color" content="#0b0a08">
-  <meta property="og:title" content="Fresnel · Your app, under studio light">
-  <meta property="og:description" content="Product films of live apps: 3D devices, studio light, real camera moves, rendered on your Mac and directed from a chat.">
-  <meta property="og:image" content="/og.jpg">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fresnel">
+  <meta property="og:url" content="https://fresnel.jsolee.workers.dev/">
+  <meta property="og:title" content="Fresnel · Your app, under studio light">
+  <meta property="og:description" content="3D mockups and product videos of your live app: real devices, studio light, camera moves. Rendered on your Mac, directed from a chat.">
+  <meta property="og:image" content="https://fresnel.jsolee.workers.dev/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="An iPhone showing Fresnel’s launch screen under studio light, next to the Fresnel wordmark">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="ca_ES">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Fresnel · Your app, under studio light">
+  <meta name="twitter:description" content="3D mockups and product videos of your live app, rendered on your Mac and directed from a chat.">
+  <meta name="twitter:image" content="https://fresnel.jsolee.workers.dev/og.jpg">
   <link rel="icon" href="/brand/symbol-small.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
-  <link rel="preload" as="image" href="/media/turn/000.jpg?v=4" fetchpriority="high">
-  <link rel="stylesheet" href="/styles.css?v=33">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,300..500&display=swap">
+  <link rel="preload" as="image" href="/media/turn/000.jpg?v=7" fetchpriority="high">
+  <link rel="stylesheet" href="/styles.css?v=37">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://fresnel.jsolee.workers.dev/#website",
+      "url": "https://fresnel.jsolee.workers.dev/",
+      "name": "Fresnel",
+      "inLanguage": [
+        "en",
+        "ca"
+      ]
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://fresnel.jsolee.workers.dev/#app",
+      "name": "Fresnel",
+      "url": "https://fresnel.jsolee.workers.dev/",
+      "description": "A Mac app that puts real screenshots and recordings of a live app into 3D devices, lights them like a product and renders stills and product videos. It ships an MCP server, so Claude can capture the app, film it in use and cut the video.",
+      "applicationCategory": "MultimediaApplication",
+      "applicationSubCategory": "3D mockup and product video generator",
+      "operatingSystem": "macOS on Apple Silicon",
+      "softwareVersion": "0.1.0",
+      "softwareRequirements": "Apple Silicon Mac, Rust, ffmpeg, Google Chrome",
+      "image": "https://fresnel.jsolee.workers.dev/og.jpg",
+      "screenshot": "https://fresnel.jsolee.workers.dev/media/editor.jpg?v=1",
+      "featureList": [
+        "Captures live web apps, the iOS Simulator and Mac app windows, including frame-perfect 60 fps recordings",
+        "3D iPhone 17 Pro, Pixel, iPad Pro and MacBook Pro devices on real 3D sets",
+        "Studio lighting setups: keynote, studio, spotlight, neon, sunset, daylight",
+        "Named camera moves: push, pull, orbit, rise, drift, dolly zoom, reveal, spiral",
+        "Real depth of field, motion blur, AgX tone mapping and LUT grades",
+        "Pre-flight check for cropped devices, unreadable screens and low-contrast titles",
+        "Exports PNG, H.264 MP4 and 10-bit ProRes masters in every social format",
+        "MCP server so Claude can direct captures, edits and renders",
+        "Runs locally on Metal with no uploads and no watermark"
+      ],
+      "isPartOf": {
+        "@id": "https://fresnel.jsolee.workers.dev/#website"
+      }
+    },
+    {
+      "@type": "VideoObject",
+      "name": "Fresnel product film",
+      "description": "A 16-second product film of Fresnel, captured, edited and rendered by Fresnel from one chat with Claude.",
+      "thumbnailUrl": "https://fresnel.jsolee.workers.dev/media/film-poster.jpg?v=5",
+      "contentUrl": "https://fresnel.jsolee.workers.dev/media/film.mp4?v=5",
+      "uploadDate": "2026-12-02",
+      "duration": "PT16S"
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://fresnel.jsolee.workers.dev/#questions",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "How do I make a promo video of my app with Claude?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Add Fresnel’s MCP server to Claude Code or Claude Desktop and ask for the video: “make a 15-second ad for yourapp.com, record the sign-up flow and end on the logo”. Claude captures the app, adapts a template, checks stills and renders the cut on your Mac."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which apps can Fresnel film?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Any web app at a URL, captured in headless Chrome at phone, tablet or desktop size, with real scrolls, taps and typing. Also the booted iOS Simulator and Mac app windows."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which sizes does it export for Instagram and the App Store?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Story 1080 × 1920, post 1080 × 1350, square, landscape 1920 × 1080, 4K or any size, from one scene. PNG stills, H.264 MP4 and 10-bit ProRes masters, plus shorter cut-downs."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is anything uploaded?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Capture and rendering run on your Mac with Metal. Nothing is uploaded and there is no watermark."
+          }
+        }
+      ]
+    }
+  ]
+}
+  </script>
 </head>
 <body>
   <a class="skip" href="#main" data-ca="Salta al contingut">Skip to content</a>
@@ -41,24 +146,24 @@
     <!-- One object that turns with the scroll: 72 frames rendered by Fresnel, HUD labels anchored with lines -->
     <section class="turn" id="top" aria-labelledby="hero-title">
       <div class="turn-stage">
-        <img class="turn-still" src="/media/turn/000.jpg?v=4" alt="" width="2160" height="900" fetchpriority="high">
+        <img class="turn-still" src="/media/turn/000.jpg?v=7" alt="An iPhone in space black titanium, its edge lit by a tungsten rim light, rendered by Fresnel" width="2040" height="1250" fetchpriority="high">
         <canvas class="turn-canvas" aria-hidden="true"></canvas>
         <svg class="hud-lines" aria-hidden="true"></svg>
         <ul class="hud" aria-hidden="true">
-          <li data-a="0.428,0.40" data-side="left"><span data-ca="Contrallum">Rim light</span> <em>keynote</em></li>
+          <li data-a="0.428,0.40" data-side="left"><span data-ca="Contrallum">Rim light</span> <em data-ca="tungstè, des de darrere">tungsten, from behind</em></li>
           <li data-a="0.556,0.24" data-side="right"><span data-ca="Reflex">Glint</span> <em data-ca="una tira de llum, una passada">one strip light, one pass</em></li>
           <li data-a="0.50,0.50" data-side="left" data-dy="-40"><span data-ca="Pantalla">Screen</span> <em data-ca="capturada per Fresnel">captured by Fresnel</em></li>
           <li data-a="0.573,0.66" data-side="right"><span data-ca="Marc">Frame</span> <em data-ca="titani negre espacial">space black titanium</em></li>
         </ul>
         <div class="turn-copy">
           <h1 class="display" id="hero-title"><span class="line" data-ca="La teva app,">Your app,</span> <span class="line" data-ca="sota llum d’estudi">under studio light</span></h1>
-          <p class="lede" data-ca="Fresnel filma la teva app en funcionament dins de dispositius 3D, la il·lumina com un producte i en munta l’anunci al teu Mac. Claude la dirigeix des d’un xat.">Fresnel films your live app on 3D devices, lights it like a product and cuts the ad on your Mac. Claude directs it from a chat.</p>
+          <p class="lede" data-ca="Maquetes 3D i vídeos de producte de la teva app en funcionament, il·luminats com un producte i renderitzats al teu Mac. Claude els dirigeix des d’un xat.">3D mockups and product videos of your live app, lit like a product and rendered on your Mac. Claude directs them from a chat.</p>
           <div class="cta">
             <a class="btn btn-primary btn-lg" href="#install" data-ca="Instal·la-la al Mac">Install for Mac</a>
             <a class="link" href="#film" data-ca="Mira la pel·lícula">Watch the film</a>
           </div>
         </div>
-        <p class="meter" aria-hidden="true"><span data-ca="fotograma">frame</span> <b class="meter-n">000</b> / 119</p>
+        <p class="meter" aria-hidden="true"><span data-ca="fotograma">frame</span> <b class="meter-n">000</b> / 179</p>
       </div>
     </section>
 
@@ -77,7 +182,7 @@
           </ol>
         </div>
         <div class="film-player">
-          <video class="film-video" src="/media/film.mp4?v=4" poster="/media/film-poster.jpg?v=4" muted loop playsinline preload="metadata" aria-label="A 16-second product film of Fresnel, rendered by Fresnel"></video>
+          <video class="film-video" src="/media/film.mp4?v=5" poster="/media/film-poster.jpg?v=5" muted loop playsinline preload="metadata" aria-label="A 16-second product film of Fresnel, rendered by Fresnel"></video>
           <button class="btn btn-ghost pause" type="button" aria-pressed="false" data-ca="Atura" data-ca-alt="Reprèn" data-en-alt="Play">Pause</button>
         </div>
       </div>
@@ -90,12 +195,12 @@
         <button class="btn btn-ghost pause" type="button" aria-pressed="false" data-ca="Atura" data-ca-alt="Reprèn" data-en-alt="Play">Pause</button>
       </div>
       <div class="strip" tabindex="0" role="region" aria-label="Camera moves">
-        <figure class="move"><video src="/media/moves/reveal.mp4?v=4" poster="/media/moves/reveal.jpg?v=4" muted loop playsinline preload="none" aria-label="Camera swinging round from behind a phone to its screen, in front of a lit lens"></video><figcaption><code>"move": "reveal"</code><span data-ca="Gira des de darrere fins a la pantalla">Swings round from behind to the screen</span></figcaption></figure>
-        <figure class="move"><video src="/media/moves/orbit.mp4?v=4" poster="/media/moves/orbit.jpg?v=4" muted loop playsinline preload="none" aria-label="Camera orbiting a phone on a pedestal"></video><figcaption><code>"move": "orbit"</code><span data-ca="Un arc al voltant del subjecte">An arc around the subject</span></figcaption></figure>
-        <figure class="move"><video src="/media/moves/dolly-zoom.mp4?v=4" poster="/media/moves/dolly-zoom.jpg?v=4" muted loop playsinline preload="none" aria-label="Dolly zoom: the phone keeps its size while the neon arch behind it stretches"></video><figcaption><code>"move": "dolly-zoom"</code><span data-ca="El mòbil no canvia, el plató s’estira">The phone holds, the set stretches</span></figcaption></figure>
-        <figure class="move"><video src="/media/moves/whip.mp4?v=4" poster="/media/moves/whip.jpg?v=4" muted loop playsinline preload="none" aria-label="Whip pan from one phone to another"></video><figcaption><code>"transition": "whip"</code><span data-ca="Un escombrat a través del tall">A pan smeared across the cut</span></figcaption></figure>
-        <figure class="move"><video src="/media/moves/push.mp4?v=4" poster="/media/moves/push.jpg?v=4" muted loop playsinline preload="none" aria-label="Camera pushing in on a phone under stage beams"></video><figcaption><code>"move": "push"</code><span data-ca="Travelling cap endavant">Dolly in</span></figcaption></figure>
-        <figure class="move"><video src="/media/moves/spiral.mp4?v=4" poster="/media/moves/spiral.jpg?v=4" muted loop playsinline preload="none" aria-label="Camera spiralling around a floating phone in front of drifting warm light"></video><figcaption><code>"move": "spiral"</code><span data-ca="Òrbita, apropament i grua alhora">Orbit, push and rise at once</span></figcaption></figure>
+        <figure class="move"><video src="/media/moves/reveal.mp4?v=5" poster="/media/moves/reveal.jpg?v=5" muted loop playsinline preload="none" aria-label="Camera swinging round from behind a phone to its screen, in front of a lit lens"></video><figcaption><code>"move": "reveal"</code><span data-ca="Gira des de darrere fins a la pantalla">Swings round from behind to the screen</span></figcaption></figure>
+        <figure class="move"><video src="/media/moves/orbit.mp4?v=5" poster="/media/moves/orbit.jpg?v=5" muted loop playsinline preload="none" aria-label="Camera orbiting a phone on a pedestal"></video><figcaption><code>"move": "orbit"</code><span data-ca="Un arc al voltant del subjecte">An arc around the subject</span></figcaption></figure>
+        <figure class="move"><video src="/media/moves/dolly-zoom.mp4?v=5" poster="/media/moves/dolly-zoom.jpg?v=5" muted loop playsinline preload="none" aria-label="Dolly zoom: the phone keeps its size while the neon arch behind it stretches"></video><figcaption><code>"move": "dolly-zoom"</code><span data-ca="El mòbil no canvia, el plató s’estira">The phone holds, the set stretches</span></figcaption></figure>
+        <figure class="move"><video src="/media/moves/whip.mp4?v=5" poster="/media/moves/whip.jpg?v=5" muted loop playsinline preload="none" aria-label="Whip pan from one phone to another"></video><figcaption><code>"transition": "whip"</code><span data-ca="Un escombrat a través del tall">A pan smeared across the cut</span></figcaption></figure>
+        <figure class="move"><video src="/media/moves/push.mp4?v=5" poster="/media/moves/push.jpg?v=5" muted loop playsinline preload="none" aria-label="Camera pushing in on a phone under stage beams"></video><figcaption><code>"move": "push"</code><span data-ca="Travelling cap endavant">Dolly in</span></figcaption></figure>
+        <figure class="move"><video src="/media/moves/spiral.mp4?v=5" poster="/media/moves/spiral.jpg?v=5" muted loop playsinline preload="none" aria-label="Camera spiralling around a floating phone in front of drifting warm light"></video><figcaption><code>"move": "spiral"</code><span data-ca="Òrbita, apropament i grua alhora">Orbit, push and rise at once</span></figcaption></figure>
       </div>
     </section>
 
@@ -106,7 +211,7 @@
           <p data-ca="Nou renders del mateix pla, amb el focus en una graella de 3&nbsp;×&nbsp;3. Mou el punter i la llum es barreja entre ells, en llum lineal.">Nine renders of one shot with the key on a 3&nbsp;×&nbsp;3 grid. Move the pointer and they blend in linear light.</p>
         </div>
         <div class="relight-stage">
-        <img class="relight-still" src="/media/relight/4.jpg?v=4" alt="" width="1600" height="1000" loading="lazy">
+        <img class="relight-still" src="/media/relight/4.jpg?v=5" alt="" width="1600" height="1000" loading="lazy">
         <canvas class="relight-canvas" aria-hidden="true"></canvas>
         <div class="instrument">
           <p class="instrument-label" id="pad-label" data-ca="Focus principal">Key light</p>
@@ -120,7 +225,7 @@
       </div>
       <div class="wrap sets-grid">
         <div class="set-frame">
-          <img class="set-image" src="/media/set_plinth.jpg?v=4" alt="" width="1200" height="1200" loading="lazy">
+          <img class="set-image" src="/media/set_plinth.jpg?v=5" alt="" width="1200" height="1200" loading="lazy">
         </div>
         <div class="sets-text">
           <h3 id="sets-title" data-ca="Cada plató porta la seva llum">Every set brings its light</h3>
@@ -143,8 +248,8 @@
       </div>
       <div class="wrap">
         <div class="lens-frame">
-          <img class="ap ap-a" src="/media/aperture/0.jpg?v=4" alt="Two phones on a dark set, both in focus" width="1400" height="900" loading="lazy">
-          <img class="ap ap-b" src="/media/aperture/1.jpg?v=4" alt="" width="1400" height="900" loading="lazy">
+          <img class="ap ap-a" src="/media/aperture/0.jpg?v=5" alt="Two phones on a dark set, both in focus" width="1400" height="900" loading="lazy">
+          <img class="ap ap-b" src="/media/aperture/1.jpg?v=5" alt="" width="1400" height="900" loading="lazy">
         </div>
         <div class="ring">
           <label class="sr-only" for="aperture" data-ca="Diafragma">Aperture</label>
@@ -159,7 +264,7 @@
     <section class="section capture" id="capture" aria-labelledby="capture-title">
       <div class="wrap capture-grid">
         <div class="capture-media">
-          <video class="capture-video" src="/media/capture60.mp4?v=4" poster="/media/capture60-poster.jpg?v=4" muted loop playsinline preload="none" aria-label="Frame-perfect recording of Fresnel’s camera controls: picking orbit, dolly zoom, spiral and reveal"></video>
+          <video class="capture-video" src="/media/capture60.mp4?v=5" poster="/media/capture60-poster.jpg?v=5" muted loop playsinline preload="none" aria-label="Frame-perfect recording of Fresnel’s camera controls: picking orbit, dolly zoom, spiral and reveal"></video>
           <button class="btn btn-ghost pause" type="button" aria-pressed="false" data-ca="Atura" data-ca-alt="Reprèn" data-en-alt="Play">Pause</button>
         </div>
         <div class="capture-text">
@@ -169,6 +274,16 @@
           <p class="ticks-label" aria-hidden="true">60 fps · 1206 × 2622 · <span data-ca="rellotge virtual">virtual clock</span></p>
         </div>
       </div>
+    </section>
+
+    <section class="section editor" id="editor" aria-labelledby="editor-title">
+      <div class="wrap editor-head">
+        <h2 id="editor-title" data-ca="O dirigeix-la a mà">Or direct it by hand</h2>
+        <p data-ca="Deixa anar una captura o una gravació a la previsualització. Tria el fons, les llums i la lent, i després la càmera i els títols de cada pla. Quan Claude edita l’escena, l’editor la recarrega en directe.">Drop a screenshot or a recording on the preview. Set the backdrop, the lights and the lens, then each shot’s camera and titles. When Claude edits the scene, the editor reloads it live.</p>
+      </div>
+      <figure class="wrap editor-shot">
+        <img src="/media/editor.jpg?v=1" alt="Fresnel’s editor: backdrop, light and lens controls on the left, a phone under rings of tungsten light in the preview, a shot timeline below" width="1600" height="911" loading="lazy" decoding="async">
+      </figure>
     </section>
 
     <section class="section specs-section" id="specs" aria-labelledby="specs-title">
@@ -184,15 +299,39 @@
           <div><dt data-ca="Temps">Time</dt><dd data-ca="Uns 2&nbsp;minuts per a la pel·lícula de 16&nbsp;s d’aquesta pàgina a 1080&nbsp;×&nbsp;1920 i 60&nbsp;fps, i 0,3&nbsp;s per imatge, en un Apple M4">About 2&nbsp;minutes for this page’s 16&nbsp;s film at 1080&nbsp;×&nbsp;1920 and 60&nbsp;fps, and 0.3&nbsp;s for a still, on an Apple M4</dd></div>
           <div><dt data-ca="Captura">Capture</dt><dd data-ca="Webs en directe a 60 fps exactes amb un rellotge virtual, el simulador d’iOS i finestres d’apps de Mac">Live web apps at an exact 60 fps on a virtual clock, the iOS Simulator and Mac app windows</dd></div>
           <div><dt data-ca="Muntatge">Edit</dt><dd data-ca="Troba el tempo i el primer temps de la música, talla en temps i hi posa so sintetitzat: whoosh, swell i cops">Finds the music’s tempo and first beat, cuts on the beat and adds synthesised sound: whooshes, swells and hits</dd></div>
-          <div><dt data-ca="Moviments">Moves</dt><dd translate="no">push · pull · orbit · rise · descend · drift · dolly-zoom · reveal · spiral</dd></div>
-          <div><dt data-ca="Dispositiu">Device</dt><dd translate="no">turn · spin · rise · drop · tilt · slide-in · slide-out · settle</dd></div>
-          <div><dt data-ca="Transicions">Transitions</dt><dd translate="no">cut · dissolve · whip · zoom · blur · flash · dip</dd></div>
-          <div><dt data-ca="Títols">Titles</dt><dd translate="no">words · letters · lines · blur · scale · rise · back layer · callouts</dd></div>
-          <div><dt data-ca="Llum">Lighting</dt><dd translate="no">keynote · studio · spotlight · neon · sunset · daylight · glint · HDRI · AgX · LUT</dd></div>
-          <div><dt data-ca="Fons">Backdrops</dt><dd translate="no">rings · aurora · beams · logo · world-space parallax</dd></div>
-          <div><dt data-ca="Sortida">Output</dt><dd data-ca="PNG, MP4 H.264 i màsters ProRes 422 HQ o 4444 de 10 bits; tots els formats i versions curtes d’una sola escena">PNG, H.264 MP4 and 10-bit ProRes 422 HQ or 4444 masters; every format and cut-down from one scene</dd></div>
-          <div><dt data-ca="Eines MCP">MCP tools</dt><dd translate="no">guide · list_templates · brand · capture_url · record_url · capture_simulator · capture_mac_app · render_image · storyboard · check · render_video · render_status · open_in_app</dd></div>
+          <div><dt data-ca="Moviments">Moves</dt><dd translate="no">push&nbsp;· pull&nbsp;· orbit&nbsp;· rise&nbsp;· descend&nbsp;· drift&nbsp;· dolly-zoom&nbsp;· reveal&nbsp;· spiral</dd></div>
+          <div><dt data-ca="Dispositiu">Device</dt><dd translate="no">turn&nbsp;· spin&nbsp;· rise&nbsp;· drop&nbsp;· tilt&nbsp;· slide-in&nbsp;· slide-out&nbsp;· settle</dd></div>
+          <div><dt data-ca="Transicions">Transitions</dt><dd translate="no">cut&nbsp;· dissolve&nbsp;· whip&nbsp;· zoom&nbsp;· blur&nbsp;· flash&nbsp;· dip</dd></div>
+          <div><dt data-ca="Títols">Titles</dt><dd translate="no">words&nbsp;· letters&nbsp;· lines&nbsp;· blur&nbsp;· scale&nbsp;· rise&nbsp;· back layer&nbsp;· callouts</dd></div>
+          <div><dt data-ca="Llum">Lighting</dt><dd translate="no">keynote&nbsp;· studio&nbsp;· spotlight&nbsp;· neon&nbsp;· sunset&nbsp;· daylight&nbsp;· glint&nbsp;· HDRI&nbsp;· AgX&nbsp;· LUT</dd></div>
+          <div><dt data-ca="Fons">Backdrops</dt><dd translate="no">rings&nbsp;· aurora&nbsp;· beams&nbsp;· logo&nbsp;· world-space parallax</dd></div>
+          <div><dt data-ca="Sortida">Output</dt><dd data-ca="PNG, MP4 H.264, màsters ProRes 422 HQ o 4444 de 10 bits i bucles GIF o WebP; tots els formats i versions curtes d’una sola escena">PNG, H.264 MP4, 10-bit ProRes 422 HQ or 4444 masters and GIF or WebP loops; every format and cut-down from one scene</dd></div>
+          <div><dt data-ca="Eines MCP">MCP tools</dt><dd translate="no">guide&nbsp;· list_templates&nbsp;· brand&nbsp;· capture_url&nbsp;· record_url&nbsp;· capture_simulator&nbsp;· capture_mac_app&nbsp;· render_image&nbsp;· storyboard&nbsp;· check&nbsp;· render_video&nbsp;· render_status&nbsp;· open_in_app</dd></div>
         </dl>
+      </div>
+    </section>
+
+    <section class="section faq" id="questions" aria-labelledby="faq-title">
+      <div class="wrap faq-grid">
+        <h2 id="faq-title" data-ca="Preguntes">Questions</h2>
+        <div class="faq-list">
+          <div class="qa">
+            <h3 data-ca="Com faig un vídeo promocional de la meva app amb Claude?">How do I make a promo video of my app with Claude?</h3>
+            <p data-ca="Afegeix el servidor MCP de Fresnel a Claude Code o a Claude Desktop i demana el vídeo: «fes un anunci de 15 segons de yourapp.com, grava el registre i acaba amb el logotip». Claude captura l’app, adapta una plantilla, revisa les imatges i renderitza el muntatge al teu Mac.">Add Fresnel’s MCP server to Claude Code or Claude Desktop and ask for the video: “make a 15-second ad for yourapp.com, record the sign-up flow and end on the logo”. Claude captures the app, adapts a template, checks stills and renders the cut on your Mac.</p>
+          </div>
+          <div class="qa">
+            <h3 data-ca="Quines apps pot filmar?">Which apps can Fresnel film?</h3>
+            <p data-ca="Qualsevol web per URL, capturada amb Chrome sense finestra a mida de mòbil, tauleta o escriptori, amb desplaçaments, tocs i text reals. També el simulador d’iOS i les finestres d’apps de Mac.">Any web app at a URL, captured in headless Chrome at phone, tablet or desktop size, with real scrolls, taps and typing. Also the booted iOS Simulator and Mac app windows.</p>
+          </div>
+          <div class="qa">
+            <h3 data-ca="Quines mides exporta per a Instagram i l’App Store?">Which sizes does it export for Instagram and the App Store?</h3>
+            <p data-ca="Story 1080&nbsp;×&nbsp;1920, post 1080&nbsp;×&nbsp;1350, quadrat, horitzontal 1920&nbsp;×&nbsp;1080, 4K o qualsevol mida, des d’una sola escena. Imatges PNG, MP4 H.264 i màsters ProRes de 10 bits, amb versions més curtes.">Story 1080&nbsp;×&nbsp;1920, post 1080&nbsp;×&nbsp;1350, square, landscape 1920&nbsp;×&nbsp;1080, 4K or any size, from one scene. PNG stills, H.264 MP4 and 10-bit ProRes masters, plus shorter cut-downs.</p>
+          </div>
+          <div class="qa">
+            <h3 data-ca="Es puja res a internet?">Is anything uploaded?</h3>
+            <p data-ca="No. La captura i el render corren al teu Mac amb Metal. No es puja res i no hi ha marca d’aigua.">No. Capture and rendering run on your Mac with Metal. Nothing is uploaded and there is no watermark.</p>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -216,14 +355,32 @@ claude mcp add --scope user fresnel -- \
 
   <footer class="footer">
     <div class="wrap">
-      <svg class="footer-mark" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 914 112"><g fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="butt" stroke-linejoin="miter"><path transform="translate(0,0)" d="M5.5,0 V100"/><path transform="translate(0,0)" d="M0,5.5 H92"/><path transform="translate(0,0)" d="M0,50 H80"/><path transform="translate(130,0)" d="M5.5,0 V100"/><path transform="translate(130,0)" d="M0,5.5 H76.5 A22,22 0 0 1 98.5,27.5 V33 A22,22 0 0 1 76.5,55 H0"/><path transform="translate(130,0)" d="M62,55 L101,100"/><path transform="translate(272,0)" d="M5.5,0 V100"/><path transform="translate(272,0)" d="M0,5.5 H92"/><path transform="translate(272,0)" d="M0,50 H84"/><path transform="translate(272,0)" d="M0,94.5 H92"/><path transform="translate(402,0)" d="M104,5.5 H27.5 A22,22 0 0 0 5.5,27.5 V28 A22,22 0 0 0 27.5,50 H76.5 A22,22 0 0 1 98.5,72 V72.5 A22,22 0 0 1 76.5,94.5 H0"/><path transform="translate(544,0)" d="M5.5,0 V100"/><path transform="translate(544,0)" d="M98.5,0 V100"/><path transform="translate(544,0)" d="M7,0 L97,100"/><path transform="translate(686,0)" d="M5.5,0 V100"/><path transform="translate(686,0)" d="M0,5.5 H92"/><path transform="translate(686,0)" d="M0,50 H84"/><path transform="translate(686,0)" d="M0,94.5 H92"/><path transform="translate(816,0)" d="M5.5,0 V100"/><path transform="translate(816,0)" d="M0,94.5 H86"/></g></svg>
-      <div class="footer-row">
-        <p data-ca="La teva app, sota llum d’estudi">Your app, under studio light</p>
-        <a href="https://github.com/Jsolee/fresnel">GitHub</a>
+      <div class="footer-grid">
+        <div class="footer-about">
+          <p class="footer-line" data-ca="La teva app, sota llum d’estudi">Your app, under studio light</p>
+          <p data-ca="Els mòbils d’aquesta pàgina són renders de Fresnel fets amb les seves pròpies pantalles. Composta en Archivo.">The phones on this page are Fresnel renders of its own screens. Set in Archivo.</p>
+        </div>
+        <nav class="footer-nav" aria-label="Footer">
+          <a href="#film" data-ca="Pel·lícula">Film</a>
+          <a href="#moves" data-ca="Moviments">Moves</a>
+          <a href="#light" data-ca="Llum">Light</a>
+          <a href="#lens" data-ca="Lent">Lens</a>
+          <a href="#capture" data-ca="Captura">Capture</a>
+          <a href="#editor">Editor</a>
+          <a href="#specs" data-ca="Fitxa">Specs</a>
+          <a href="#questions" data-ca="Preguntes">Questions</a>
+          <a href="#install" data-ca="Instal·la">Install</a>
+        </nav>
+        <ul class="footer-links">
+          <li><a href="https://github.com/Jsolee/fresnel">GitHub</a></li>
+          <li><a href="/llms.txt" translate="no">llms.txt</a></li>
+          <li translate="no">v0.1.0</li>
+        </ul>
       </div>
+      <svg class="footer-mark" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 914 112"><g fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="butt" stroke-linejoin="miter"><path transform="translate(0,0)" d="M5.5,0 V100"/><path transform="translate(0,0)" d="M0,5.5 H92"/><path transform="translate(0,0)" d="M0,50 H80"/><path transform="translate(130,0)" d="M5.5,0 V100"/><path transform="translate(130,0)" d="M0,5.5 H76.5 A22,22 0 0 1 98.5,27.5 V33 A22,22 0 0 1 76.5,55 H0"/><path transform="translate(130,0)" d="M62,55 L101,100"/><path transform="translate(272,0)" d="M5.5,0 V100"/><path transform="translate(272,0)" d="M0,5.5 H92"/><path transform="translate(272,0)" d="M0,50 H84"/><path transform="translate(272,0)" d="M0,94.5 H92"/><path transform="translate(402,0)" d="M104,5.5 H27.5 A22,22 0 0 0 5.5,27.5 V28 A22,22 0 0 0 27.5,50 H76.5 A22,22 0 0 1 98.5,72 V72.5 A22,22 0 0 1 76.5,94.5 H0"/><path transform="translate(544,0)" d="M5.5,0 V100"/><path transform="translate(544,0)" d="M98.5,0 V100"/><path transform="translate(544,0)" d="M7,0 L97,100"/><path transform="translate(686,0)" d="M5.5,0 V100"/><path transform="translate(686,0)" d="M0,5.5 H92"/><path transform="translate(686,0)" d="M0,50 H84"/><path transform="translate(686,0)" d="M0,94.5 H92"/><path transform="translate(816,0)" d="M5.5,0 V100"/><path transform="translate(816,0)" d="M0,94.5 H86"/></g></svg>
     </div>
   </footer>
 
-  <script src="/app.js?v=33" defer></script>
+  <script src="/app.js?v=37" defer></script>
 </body>
 </html>

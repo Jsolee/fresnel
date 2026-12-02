@@ -35,11 +35,13 @@
   new IntersectionObserver(([e]) => { heroGone = !e.isIntersecting; navState(); }, { rootMargin: "-68px 0px 0px 0px" }).observe(turn);
 
   // ---------------------------------------------------------------- hero
-  // 120 frames of one shot (Fresnel, 3000 × 1250, cropped to the middle 68 %): the phone turns from its back,
-  // holds under a glint, then the camera pushes into the screen. The scroll scrubs it with a little inertia,
-  // and neighbouring frames crossfade, so the turn reads as continuous motion rather than steps.
+  // 180 frames of one shot (Fresnel, 3000 × 1250, cropped to the middle 68 %), rendered with even motion per frame:
+  // the phone turns from its back, holds under a glint, then the camera pushes into the screen.
+  // The scroll pulls a spring, so the phone carries momentum and comes to rest like an object with weight.
+  // Between frames it crossfades; once the page rests it glides onto a whole frame, so it never rests on a double image.
   {
-    const N = 120, HOLD = 67;
+    const N = 180, HOLD = 90;
+    const K = 8; // spring stiffness in rad/s, critically damped: about a quarter second of lag, no overshoot
     const FW = 3000, FH = 1250, CX0 = 480; // full frame and the crop's left edge, in image pixels
     const canvas = $(".turn-canvas");
     const ctx = canvas.getContext("2d");
@@ -48,14 +50,22 @@
     const hud = $$(".hud li");
     const svg = $(".hud-lines");
     const frames = new Array(N);
-    let shown = 0, last = 0, running = false;
+    let shown = 0, vel = 0, last = 0, running = false, idle = true, idleTimer = 0;
 
     const progress = () => {
       if (reduce) return 0;
       const r = turn.getBoundingClientRect();
       return clamp(-r.top / Math.max(turn.offsetHeight - innerHeight, 1), 0, 1);
     };
-    const nearest = (i) => { for (let d = 0; d < N; d++) { if (frames[i - d]) return i - d; if (frames[i + d]) return i + d; } return -1; };
+    // the loaded frames on either side of f, and how far f sits between them (smooth even while frames stream in)
+    function pair(f) {
+      let a = Math.floor(f), b = Math.ceil(f);
+      while (a > 0 && !frames[a]) a--;
+      while (b < N - 1 && !frames[b]) b++;
+      if (!frames[a]) a = b;
+      if (!frames[b]) b = a;
+      return frames[a] ? [a, b, b > a ? (f - a) / (b - a) : 0] : null;
+    }
 
     // where the full frame sits on the canvas: scale and centre
     function place(p, W, H) {
@@ -73,17 +83,16 @@
       const dpr = Math.min(devicePixelRatio || 1, 2);
       const W = canvas.width, H = canvas.height;
       const f = reduce ? HOLD : p * (N - 1);
-      const i0 = Math.floor(f), mix = f - i0;
-      const a = nearest(i0);
-      if (a < 0) return;
-      const b = mix > 0.01 && frames[i0 + 1] && a === i0 ? i0 + 1 : -1;
+      const q = pair(f);
+      if (!q) return;
+      const [a, b, mix] = q;
       const { s, cx, cy } = place(p, W, H);
       const x = cx - FW * s / 2 + CX0 * s, y = cy - FH * s / 2;
       ctx.globalAlpha = 1;
       ctx.fillStyle = "#0b0a08";
       ctx.fillRect(0, 0, W, H);
       ctx.drawImage(frames[a], x, y, frames[a].naturalWidth * s, FH * s);
-      if (b > 0) {
+      if (mix > 0.004) {
         ctx.globalAlpha = mix;
         ctx.drawImage(frames[b], x, y, frames[b].naturalWidth * s, FH * s);
         ctx.globalAlpha = 1;
@@ -115,19 +124,26 @@
       svg.innerHTML = lines;
     }
 
-    // ease the drawn progress toward the scroll position: wheel ticks and flicks become one glide
+    // the scroll position pulls the shown frame through a spring: wheel ticks and flicks become one continuous motion
     function step(t) {
-      const dt = Math.min(0.05, (t - (last || t)) / 1000);
+      const dt = Math.min(0.034, (t - (last || t)) / 1000);
       last = t;
-      const target = progress();
-      shown = reduce ? target : shown + (target - shown) * (1 - Math.exp(-dt * 10));
-      if (Math.abs(target - shown) < 0.0004) shown = target;
+      let target = progress();
+      if (idle) target = Math.round(target * (N - 1)) / (N - 1);
+      if (reduce) { shown = target; vel = 0; }
+      else { vel += (K * K * (target - shown) - 2 * K * vel) * dt; shown += vel * dt; }
+      const done = Math.abs(target - shown) < 0.00005 && Math.abs(vel) < 0.0005;
+      if (done) { shown = target; vel = 0; }
       draw(shown);
-      if (shown !== target) requestAnimationFrame(step);
-      else { running = false; last = 0; }
+      if (done) { running = false; last = 0; } else requestAnimationFrame(step);
     }
     const kick = () => { if (running) return; running = true; requestAnimationFrame(step); };
-    addEventListener("scroll", kick, { passive: true });
+    addEventListener("scroll", () => {
+      idle = false;
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => { idle = true; kick(); }, 140);
+      kick();
+    }, { passive: true });
     const size = () => {
       const dpr = Math.min(devicePixelRatio || 1, 2);
       canvas.width = Math.round(canvas.clientWidth * dpr);
@@ -135,9 +151,9 @@
     };
     new ResizeObserver(() => { size(); draw(shown); }).observe(canvas);
 
-    // first frame, the hold, then every fourth, then the rest, so coarse scrubbing works early
+    // first frame, the hold, then every fourth, every second, the rest: coarse scrubbing works early and sharpens
     const all = Array.from({ length: N }, (_, k) => k);
-    const order = [...new Set([0, HOLD, ...all.filter((k) => k % 4 === 0), ...all])];
+    const order = [...new Set([0, HOLD, ...all.filter((k) => k % 4 === 0), ...all.filter((k) => k % 2 === 0), ...all])];
     let next = 0;
     const load = () => {
       if (next >= order.length) return;
@@ -151,9 +167,9 @@
         load();
       };
       img.onerror = load;
-      img.src = `/media/turn/${String(k).padStart(3, "0")}.jpg?v=4`;
+      img.src = `/media/turn/${String(k).padStart(3, "0")}.jpg?v=7`;
     };
-    shown = progress();
+    shown = Math.round(progress() * (N - 1)) / (N - 1);
     for (let k = 0; k < 6; k++) load();
   }
 
@@ -283,7 +299,7 @@
             if (reduce) { cur.x = tgt.x = 0.55; cur.y = tgt.y = 0.4; }
             requestAnimationFrame((t0) => { last = t0; frame(t0); stage.classList.add("live"); });
           };
-          img.src = `/media/relight/${n}.jpg?v=4`;
+          img.src = `/media/relight/${n}.jpg?v=5`;
         }
       };
       new IntersectionObserver(([e]) => { if (e.isIntersecting) start(); }, { rootMargin: "600px 0px" }).observe(stage);
@@ -293,7 +309,7 @@
 
   // Reveal on scroll, once.
   if (!reduce && "IntersectionObserver" in window) {
-    const els = $$(".section h2, .film-text > *, .film-player, .moves-head > *, .strip, .relight-copy, .set-frame, .sets-text > *, .lens-head p, .lens-frame, .capture-media, .capture-text > *, .specs, .code");
+    const els = $$(".section h2, .film-text > *, .film-player, .moves-head > *, .strip, .relight-copy, .set-frame, .sets-text > *, .lens-head p, .lens-frame, .capture-media, .capture-text > *, .editor-head p, .editor-shot, .specs, .qa, .code");
     const io = new IntersectionObserver((es) => es.forEach((e) => {
       if (!e.isIntersecting) return;
       e.target.classList.add("in");
@@ -378,7 +394,7 @@
       set = b.dataset.set;
       radios.forEach((r) => { r.setAttribute("aria-checked", String(r === b)); r.tabIndex = r === b ? 0 : -1; });
       if (focus) b.focus();
-      const url = `/media/set_${set}.jpg?v=4`;
+      const url = `/media/set_${set}.jpg?v=5`;
       back.src = url;
       try { await back.decode(); } catch (_) {}
       if (back.getAttribute("src") !== url) return;
@@ -402,7 +418,7 @@
     });
     new IntersectionObserver(([e], o) => {
       if (!e.isIntersecting) return;
-      Object.keys(SETS).forEach((k) => { if (k !== "plinth") new Image().src = `/media/set_${k}.jpg?v=4`; });
+      Object.keys(SETS).forEach((k) => { if (k !== "plinth") new Image().src = `/media/set_${k}.jpg?v=5`; });
       o.disconnect();
     }, { rootMargin: "400px" }).observe(frameEl);
     onLang.push(describe);
@@ -420,8 +436,8 @@
       const v = Number(ring.value);
       const i = Math.min(Math.floor(v), 3);
       const f = v - i;
-      const a = `/media/aperture/${i}.jpg?v=4`;
-      const b = `/media/aperture/${i + 1}.jpg?v=4`;
+      const a = `/media/aperture/${i}.jpg?v=5`;
+      const b = `/media/aperture/${i + 1}.jpg?v=5`;
       if (apA.getAttribute("src") !== a) apA.src = a;
       if (apB.getAttribute("src") !== b) apB.src = b;
       apB.style.opacity = f.toFixed(3);
@@ -434,7 +450,7 @@
     ring.addEventListener("input", aperture);
     new IntersectionObserver(([e], o) => {
       if (!e.isIntersecting) return;
-      STOPS.forEach((_, k) => { new Image().src = `/media/aperture/${k}.jpg?v=4`; });
+      STOPS.forEach((_, k) => { new Image().src = `/media/aperture/${k}.jpg?v=5`; });
       o.disconnect();
     }, { rootMargin: "400px" }).observe(ring);
     onLang.push(aperture);
@@ -453,6 +469,14 @@
         getSelection().selectAllChildren(code);
       }
     });
+  }
+
+  // Footer: the wordmark is engraved stroke by stroke as it comes into view, once.
+  if (!reduce && "IntersectionObserver" in window) {
+    const mark = $(".footer-mark");
+    $$("path", mark).forEach((p, i) => { p.setAttribute("pathLength", "1"); p.style.transitionDelay = `${i * 45}ms`; });
+    mark.classList.add("engrave");
+    new IntersectionObserver(([e], o) => { if (!e.isIntersecting) return; mark.classList.add("in"); o.disconnect(); }, { rootMargin: "0px 0px -15% 0px" }).observe(mark);
   }
 
   let saved = null;

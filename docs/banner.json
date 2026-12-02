@@ -1,0 +1,109 @@
+{
+ "size": "2400x1000",
+ "fps": 30,
+ "quality": 3,
+ "background": {
+  "kind": "rings",
+  "colors": [
+   "#0b0a08",
+   "#c99a62",
+   "#ff9a52",
+   "#2a1e14"
+  ],
+  "glow_pos": [
+   0.5,
+   0.42
+  ]
+ },
+ "effects": {
+  "set": "void",
+  "lighting": "keynote",
+  "ground": "none",
+  "tonemap": "agx",
+  "dof": 2.5,
+  "bloom": 0.18,
+  "vignette": 0.3,
+  "grain": 0.02,
+  "lut": "site/scenes/assets/fresnel-warm.cube",
+  "lut_strength": 0.5
+ },
+ "shots": [
+  {
+   "duration": 2,
+   "camera": {
+    "yaw": -6,
+    "pitch": 11,
+    "distance": 11.5,
+    "fov": 24,
+    "target": [
+     0.0,
+     0.0,
+     0
+    ]
+   },
+   "devices": [
+    {
+     "model": "macbook",
+     "color": "silver",
+     "screen": "fresnel-site-desktop.png",
+     "position": [
+      0,
+      0.2,
+      -0.6
+     ],
+     "rotation": [
+      0,
+      -4,
+      0
+     ]
+    },
+    {
+     "model": "ipad",
+     "color": "silver",
+     "screen": "fresnel-light.png",
+     "position": [
+      -3.35,
+      0.05,
+      -0.1
+     ],
+     "rotation": [
+      0,
+      26,
+      0
+     ],
+     "scale": 0.82
+    },
+    {
+     "model": "iphone",
+     "color": "black",
+     "screen": "fresnel-hero.png",
+     "position": [
+      2.3,
+      -0.2,
+      0.9
+     ],
+     "rotation": [
+      0,
+      -24,
+      0
+     ]
+    },
+    {
+     "model": "android",
+     "color": "#c9c4b8",
+     "screen": "fresnel-moves.png",
+     "position": [
+      3.25,
+      -0.12,
+      0.25
+     ],
+     "rotation": [
+      0,
+      -34,
+      0
+     ]
+    }
+   ]
+  }
+ ]
+}

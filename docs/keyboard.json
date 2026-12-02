@@ -1,0 +1,47 @@
+{
+ "size": "1200x900",
+ "fps": 30,
+ "quality": 3,
+ "background": {
+  "kind": "rings",
+  "colors": [
+   "#0b0a08",
+   "#d9ae74",
+   "#ff9a52",
+   "#3a2a1c"
+  ]
+ },
+ "effects": {
+  "set": "void",
+  "lighting": "keynote",
+  "ground": "none",
+  "tonemap": "agx",
+  "dof": 0,
+  "bloom": 0.2,
+  "lut": "site/scenes/assets/fresnel-warm.cube",
+  "lut_strength": 0.5
+ },
+ "shots": [
+  {
+   "duration": 2,
+   "camera": {
+    "yaw": -20,
+    "pitch": 38,
+    "distance": 3.2,
+    "fov": 28,
+    "target": [
+     0.3,
+     -0.9,
+     0.4
+    ]
+   },
+   "devices": [
+    {
+     "model": "macbook",
+     "color": "silver",
+     "screen": "fresnel-site-desktop.png"
+    }
+   ]
+  }
+ ]
+}

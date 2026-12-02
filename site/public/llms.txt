@@ -1,0 +1,39 @@
+# Fresnel
+
+> Fresnel is a Mac app that puts real screenshots and recordings of a live app into 3D devices, lights them like a product and renders stills and product videos for Instagram, the App Store or a launch. It ships an MCP server, so Claude can capture the app, film it in use and cut the video. Everything renders locally on Apple Silicon with Metal: nothing is uploaded and there is no watermark.
+
+Fresnel is for designers, developers and founders who need a launch film, an App Store preview or social posts of their app without opening a 3D or video editor.
+
+## What it does
+
+- Captures live web apps in headless Chrome at phone, tablet or desktop size, with an iOS status bar, and records real use (scrolls, taps with touch ripples, typing) at a frame-perfect 60 fps: the page runs on a virtual clock that advances one frame per screenshot. Also captures the booted iOS Simulator and Mac app windows.
+- Devices: iPhone 17 Pro, Pixel, iPad Pro and MacBook Pro, built from signed distance fields, on real 3D sets: void, seamless cyclorama, plinth, arch, stepped blocks, orbs.
+- Light: six setups (keynote, studio, spotlight, neon, sunset, daylight), colored rim lights, haze, a glint that sweeps across the glass once per shot, HDRI studios, AgX tone mapping and LUT grades that never touch the app's screen.
+- Camera moves by name: push, pull, orbit, rise, descend, drift, dolly-zoom, reveal, spiral. Transitions: cut, dissolve, whip, zoom, blur, flash, dip, cut on the beat when a bpm is set.
+- Real depth of field from each pixel's distance to the lens, motion blur, 8 samples per frame.
+- A pre-flight check flags cropped devices, unreadable screens, titles over a device, under Instagram's bars or without enough contrast, and repairs what it can.
+- Output: PNG, H.264 MP4 and 10-bit ProRes 422 HQ or 4444 masters. Story 1080 × 1920, post 1080 × 1350, square, landscape 1920 × 1080, 4K or any size, plus shorter cut-downs, all from one scene JSON.
+- Speed: about 2 minutes for a 16 s 1080 × 1920 film at 60 fps and 0.3 s for a still on an Apple M4.
+
+## Directing it from Claude
+
+Add the MCP server to Claude Code:
+
+```
+claude mcp add --scope user fresnel -- /Applications/Fresnel.app/Contents/MacOS/fresnel mcp
+```
+
+Then ask, for example: "Make a 15-second Apple-style ad for yourapp.com: record the sign-up flow, give it strong backgrounds and end on the logo."
+
+MCP tools: guide, list_templates, brand, capture_url, record_url, capture_simulator, capture_mac_app, check, storyboard, render_image, render_video, render_status, open_in_app.
+
+## Requirements
+
+Apple Silicon Mac, Rust, ffmpeg and Google Chrome. Version 0.1.0.
+
+## Pages
+
+- [Fresnel landing page](https://fresnel.jsolee.workers.dev/): the film, camera moves, relighting, depth of field, capture, editor, spec sheet and install steps
+- [Spec sheet](https://fresnel.jsolee.workers.dev/#specs)
+- [Questions](https://fresnel.jsolee.workers.dev/#questions)
+- [Install](https://fresnel.jsolee.workers.dev/#install)

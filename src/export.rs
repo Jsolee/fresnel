@@ -66,6 +66,18 @@ pub fn render_png(r: &mut Renderer, scene: &Scene, t: f32, out: &Path) -> R<Rgba
 
 /// Encode the whole scene to mp4. Returns a 3x2 contact sheet of evenly spaced frames.
 pub fn render_video(r: &mut Renderer, scene: &Scene, out: &Path, progress: &mut dyn FnMut(f32)) -> R<RgbaImage> {
+    if let Some(ext @ ("gif" | "webp")) = out.extension().and_then(|e| e.to_str()) {
+        let tmp = out.with_extension("loop.mp4");
+        // film grain changes every pixel of every frame, which no GIF compresses
+        let mut s = scene.clone();
+        if ext == "gif" {
+            s.effects.grain = 0.0;
+        }
+        let sheet = render_video(r, &s, &tmp, progress)?;
+        let done = media::to_loop(&tmp, out, ext);
+        let _ = std::fs::remove_file(&tmp);
+        return done.map(|_| sheet);
+    }
     let (w, h) = scene.dims();
     let fps = scene.fps.clamp(1, 120);
     let dur = scene.duration();
@@ -113,15 +125,17 @@ pub fn render_video(r: &mut Renderer, scene: &Scene, out: &Path, progress: &mut 
     Ok(sheet)
 }
 
-/// The whole film on one sheet: a row per shot (its start, middle and end) under its timing,
-/// transition and moves, to judge the edit before rendering it.
+/// The whole film on one sheet, three frames per shot (start, middle, end) under its timing,
+/// transition and moves: a row per shot for wide films, a column per shot for tall ones.
 pub fn storyboard(r: &mut Renderer, scene: &Scene) -> R<RgbaImage> {
     let (w, h) = scene.dims();
-    let tw = 420;
+    let tall = h > w;
+    let tw = if tall { 300 } else { 420 };
     let th = (tw * h / w).max(2) & !1;
-    let (gap, label) = (14, 42);
+    let (gap, label) = (14, if tall { 64 } else { 42 });
     let n = scene.shots.len() as u32;
-    let mut sheet = RgbaImage::from_pixel(gap + 3 * (tw + gap), gap + n * (label + th + gap), image::Rgba([14, 14, 16, 255]));
+    let (sw, sh) = if tall { (gap + n * (tw + gap), label + gap + 3 * (th + gap)) } else { (gap + 3 * (tw + gap), gap + n * (label + th + gap)) };
+    let mut sheet = RgbaImage::from_pixel(sw, sh, image::Rgba([14, 14, 16, 255]));
     let font = scene::Overlay { color: "#c9c9ce".into(), weight: 500.0, ..Default::default() };
     for (si, shot) in scene.shots.iter().enumerate() {
         // + 0.0 turns a -0.0 start into 0.0 for the label
@@ -136,13 +150,20 @@ pub fn storyboard(r: &mut Renderer, scene: &Scene) -> R<RgbaImage> {
         for d in shot.devices.iter().filter(|d| !d.motion.is_empty()) {
             info.push(format!("{}: {}", d.model, d.motion));
         }
-        let y = gap + si as u32 * (label + th + gap);
-        let (txt, _) = media::text_image(&info.join("   ·   "), &font, 22.0, (3 * tw) as f32)?;
-        imageops::overlay(&mut sheet, &txt, gap as i64, y as i64);
+        let si = si as u32;
+        let (x, y) = if tall { (gap + si * (tw + gap), gap) } else { (gap, gap + si * (label + th + gap)) };
+        let (txt, _) = if tall {
+            media::text_image(&info.join(" · "), &font, 18.0, tw as f32)?
+        } else {
+            media::text_image(&info.join("   ·   "), &font, 22.0, (3 * tw) as f32)?
+        };
+        imageops::overlay(&mut sheet, &txt, x as i64, y as i64);
         for (i, u) in [0.08, 0.5, 0.92].into_iter().enumerate() {
             r.render_ex(scene, start + u * dur, tw, th, 2, 1, 0.0)?;
             let img = RgbaImage::from_raw(tw, th, r.read_pixels()?).ok_or("bad frame")?;
-            imageops::overlay(&mut sheet, &img, (gap + i as u32 * (tw + gap)) as i64, (y + label) as i64);
+            let i = i as u32;
+            let (fx, fy) = if tall { (x, label + i * (th + gap)) } else { (gap + i * (tw + gap), y + label) };
+            imageops::overlay(&mut sheet, &img, fx as i64, fy as i64);
         }
     }
     Ok(sheet)

@@ -205,8 +205,28 @@ fn lid_frame(q: vec3<f32>, ang: f32) -> vec3<f32> {
   return vec3<f32>(q.x, q.y * c - q.z * s, q.y * s + q.z * c);
 }
 
+const KEY_CELL = vec2<f32>(2.66 / 15.0, 0.96 / 6.0);
+
+fn sd_keys(q: vec3<f32>) -> f32 {
+  let kb = vec2<f32>(q.x, q.z - 0.62);
+  var id = clamp(floor((kb + vec2<f32>(1.33, 0.48)) / KEY_CELL), vec2<f32>(0.0), vec2<f32>(14.0, 5.0));
+  var half = KEY_CELL * 0.5 - vec2<f32>(0.016);
+  if (id.y == 0.0) { half.y = KEY_CELL.y * 0.3 - 0.016; }
+  if (id.y == 5.0 && abs(id.x - 7.0) <= 2.0) {
+    // the space bar spans five keys
+    id.x = 7.0;
+    half.x = KEY_CELL.x * 2.5 - 0.016;
+  }
+  let f = kb - ((id + 0.5) * KEY_CELL - vec2<f32>(1.33, 0.48));
+  return sd_slab(vec3<f32>(f, q.y + 0.0035), half, 0.022, 0.0025, 0.0015);
+}
+
 fn sd_base(q: vec3<f32>) -> f32 {
-  return sd_slab(vec3<f32>(q.x, q.z - 1.106, q.y + 0.05), vec2<f32>(1.563, 1.106), 0.09, 0.05, 0.022);
+  let base = sd_slab(vec3<f32>(q.x, q.z - 1.106, q.y + 0.05), vec2<f32>(1.563, 1.106), 0.09, 0.05, 0.022);
+  if (q.y < -0.02 || q.y > 0.03) { return base; }
+  // the keyboard sits in a shallow well, its caps just below the deck
+  let well = max(sd_rrect(vec2<f32>(q.x, q.z - 0.62), vec2<f32>(1.345, 0.495), 0.03), -(q.y + 0.006));
+  return min(max(base, -well), sd_keys(q));
 }
 
 fn sd_lid(l: vec3<f32>) -> f32 {
@@ -397,7 +417,8 @@ fn irradiance(p: vec3<f32>, n: vec3<f32>, sh: f32) -> vec3<f32> {
 // ---------------------------------------------------------------- materials
 
 // coat: when set, the reflectance of a coated optic (a lens) instead of the metal / dielectric rule
-struct Mat { albedo: vec3<f32>, metal: f32, rough: f32, emit: vec3<f32>, aniso: f32, coat: vec3<f32> };
+// cover: 1 on the glass over a display, whose studio reflection is held back so screens stay deep
+struct Mat { albedo: vec3<f32>, metal: f32, rough: f32, emit: vec3<f32>, aniso: f32, coat: vec3<f32>, cover: f32 };
 
 fn screen_sample(slot: i32, uv: vec2<f32>, lod: f32) -> vec3<f32> {
   switch slot {
@@ -467,7 +488,7 @@ fn mat_phone(lp: vec3<f32>, ln: vec3<f32>, d: Dev, t: f32, nov: f32) -> Mat {
     // frosted back glass: matte, with a fine grain that catches the light
     m.albedo = col * 0.82 * (0.97 + 0.06 * hash12(lp.xy * 3700.0));
     m.metal = 0.0;
-    m.rough = 0.48;
+    m.rough = 0.38;
     var lenses = array<vec3<f32>, 3>(vec3<f32>(9.0), vec3<f32>(9.0), vec3<f32>(9.0));
     if (model == 0) {
       if (sd_rrect(lp.xy - vec2<f32>(0.0, 0.545), vec2<f32>(0.335, 0.17), 0.1) < 0.0) {
@@ -480,7 +501,14 @@ fn mat_phone(lp: vec3<f32>, ln: vec3<f32>, d: Dev, t: f32, nov: f32) -> Mat {
       if (length(lp.xy - vec2<f32>(0.1, 0.46)) < 0.017) { m.albedo = vec3<f32>(0.005); m.metal = 0.0; m.rough = 0.05; m.coat = vec3<f32>(0.05, 0.03, 0.06); }
       if (length(lp.xy - vec2<f32>(0.1, 0.545)) < 0.0045) { m.albedo = vec3<f32>(0.01); m.metal = 0.0; m.rough = 0.6; }
     } else if (model == 1) {
-      if (abs(lp.y - 0.52) < 0.085) { m.albedo = col * 0.6; m.metal = 1.0; m.rough = 0.2; }
+      if (abs(lp.y - 0.52) < 0.085) {
+        // a polished metal visor holding a black glass window
+        m.albedo = col * 0.7 + vec3<f32>(0.05); m.metal = 1.0; m.rough = 0.1;
+        if (sd_rrect(lp.xy - vec2<f32>(-0.05, 0.52), vec2<f32>(0.24, 0.058), 0.058) < 0.0) {
+          m.albedo = vec3<f32>(0.006); m.metal = 0.0; m.rough = 0.03;
+        }
+        if (length(lp.xy - vec2<f32>(0.255, 0.52)) < 0.016) { m.albedo = vec3<f32>(0.92, 0.86, 0.72); m.metal = 0.0; m.rough = 0.32; }
+      }
       lenses = array<vec3<f32>, 3>(vec3<f32>(-0.2, 0.52, 0.045), vec3<f32>(-0.07, 0.52, 0.045), vec3<f32>(0.06, 0.52, 0.03));
     } else if (model == 2) {
       lenses[0] = vec3<f32>(-0.74, 1.10, 0.047);
@@ -511,6 +539,7 @@ fn mat_phone(lp: vec3<f32>, ln: vec3<f32>, d: Dev, t: f32, nov: f32) -> Mat {
     m.albedo = vec3<f32>(0.004);
     m.metal = 0.0;
     m.rough = 0.03;
+    m.cover = 1.0;
     let sp = lp.xy - vec2<f32>(0.0, d.scr.w);
     let ds = sd_rrect(sp, d.scr.xy, d.scr.z);
     if (ds < pw) {
@@ -540,6 +569,7 @@ fn mat_laptop(lp: vec3<f32>, ln: vec3<f32>, d: Dev, t: f32, nov: f32) -> Mat {
       m.albedo = vec3<f32>(0.004);
       m.metal = 0.0;
       m.rough = 0.05;
+      m.cover = 1.0;
       let sp = vec2<f32>(l.x, l.y - d.scr.w);
       let ds = sd_rrect(sp, d.scr.xy, d.scr.z);
       if (ds < pw) {
@@ -547,16 +577,16 @@ fn mat_laptop(lp: vec3<f32>, ln: vec3<f32>, d: Dev, t: f32, nov: f32) -> Mat {
         m.emit = screen_color(sp, d, t, nov) * coverage(ds, pw) * (1.0 - coverage(cut, pw));
       }
     }
-  } else if (q.y > -0.006 && ln.y > 0.3) {
+  } else if (q.y > -0.009 && ln.y > 0.3) {
     let kb = vec2<f32>(q.x, q.z - 0.62);
-    if (abs(kb.x) < 1.33 && abs(kb.y) < 0.48) {
-      let cell = vec2<f32>(2.66 / 15.0, 0.96 / 6.0);
-      let f = (fract((kb + vec2<f32>(1.33, 0.48)) / cell) - 0.5) * cell;
-      if (sd_rrect(f, cell * 0.5 - vec2<f32>(0.016), 0.022) < 0.0) {
-        m.albedo = vec3<f32>(0.012); m.metal = 0.0; m.rough = 0.55;
-      } else {
-        m.albedo = col * 0.55;
-      }
+    if (sd_keys(q) < 0.001) {
+      m.albedo = vec3<f32>(0.01); m.metal = 0.0; m.rough = 0.55;
+    } else if (sd_rrect(kb, vec2<f32>(1.345, 0.495), 0.03) < 0.0) {
+      m.albedo = col * 0.45; m.rough = 0.42;
+    } else if (abs(abs(q.x) - 1.45) < 0.065 && abs(kb.y) < 0.46) {
+      // speaker grilles: a field of tiny holes, averaged out once they shrink below a pixel
+      let hole = smoothstep(0.3, 0.2, length(fract(vec2<f32>(q.x, q.z) * 70.0) - 0.5));
+      m.albedo = col * mix(1.0, 0.2, mix(hole, 0.25, smoothstep(0.004, 0.012, pw)));
     }
     let tp = sd_rrect(vec2<f32>(q.x, q.z - 1.66), vec2<f32>(0.62, 0.39), 0.05);
     if (tp < 0.0) { m.rough = 0.18; m.albedo = col * 0.95; }
@@ -596,7 +626,13 @@ fn shade(p: vec3<f32>, rd: vec3<f32>, di: i32, t: f32, full: bool, j: f32) -> ve
   } else {
     envc = env_at(p, r, m.rough);
   }
-  let spec = envc * fr * occ * mix(0.55, 1.0, sh);
+  var spec = envc * fr * occ * mix(0.55, 1.0, sh);
+  if (m.cover > 0.0) {
+    // a screen keeps its blacks: the studio's reflection is held back, the glint still crosses it
+    var glint = vec3<f32>(0.0);
+    if (g.sweep.w > 0.0) { glint = g.sweep.w * 9.0 * mix(vec3<f32>(1.0), g.key_col.rgb, 0.3) * softbox(r, g.sweep.xyz, vec2<f32>(0.02, 2.2), m.rough) * fr; }
+    spec = spec * 0.2 + glint * 0.6;
+  }
   let diff = (1.0 - m.metal) * m.albedo * irradiance(p, n, sh) * occ * (vec3<f32>(1.0) - fr);
   let mask = select(0.0, 1.0, dot(m.emit, vec3<f32>(1.0)) > 0.0);
   return vec4<f32>(diff + spec + m.emit * (vec3<f32>(1.0) - fr) / 0.96, mask);
@@ -699,14 +735,19 @@ fn backdrop_uv(p: vec3<f32>) -> vec2<f32> {
   return vec2<f32>(q.x / aspect + 0.5, q.y + 0.5);
 }
 
-// The backdrop as a reflection sees it (blurred toward its mean when rough; skipped when very rough).
+// The backdrop as a reflection sees it (blurred toward its mean when rough). It is a wall about
+// twice the frame, not an infinite plane: rays that leave it upward or sideways see the studio.
 fn backdrop_refl(p: vec3<f32>, d: vec3<f32>, rough: f32) -> vec3<f32> {
   let t = backdrop_t(p, d);
   if (t <= 0.0) { return vec3<f32>(0.0); }
+  let uv = backdrop_uv(p + d * t);
+  let edge = max(abs(uv.x - 0.5) * g.res.x / g.res.y, abs(uv.y - 0.5));
+  let fade = 1.0 - smoothstep(0.7, 1.2, edge);
+  if (fade <= 0.0) { return vec3<f32>(0.0); }
   let mean = g.bg_a.rgb + 0.35 * (g.bg_b.rgb + g.bg_c.rgb + g.bg_d.rgb);
   let k = clamp(rough * 2.5, 0.0, 1.0);
-  if (k > 0.99) { return mean * 0.9; }
-  return mix(background(backdrop_uv(p + d * t)), mean, k) * 0.9;
+  if (k > 0.99) { return mean * 0.9 * fade; }
+  return mix(background(uv), mean, k) * 0.9 * fade;
 }
 
 // What a reflection sees: the studio, plus the backdrop when the ray reaches it.

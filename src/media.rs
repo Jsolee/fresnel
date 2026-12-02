@@ -575,6 +575,19 @@ pub fn sfx_file(name: &str) -> R<PathBuf> {
     Ok(out)
 }
 
+/// A rendered mp4 as a looping GIF (palette per frame, 25 fps) or animated WebP (30 fps), for READMEs, Dribbble and chat.
+pub fn to_loop(src: &Path, out: &Path, ext: &str) -> R<()> {
+    let mut c = Command::new("ffmpeg");
+    c.args(["-v", "error", "-y", "-i"]).arg(src).args(["-an", "-loop", "0"]);
+    if ext == "gif" {
+        c.args(["-vf", "fps=25,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle"]);
+    } else {
+        c.args(["-vf", "fps=30", "-c:v", "libwebp_anim", "-quality", "82", "-compression_level", "5"]);
+    }
+    let ok = c.arg(out).status().map_err(|e| format!("ffmpeg: {e}"))?;
+    if ok.success() { Ok(()) } else { Err(format!("could not make {}", out.display())) }
+}
+
 // ---------------------------------------------------------------- capture
 
 pub fn stamp(prefix: &str, ext: &str) -> PathBuf {
