@@ -51,7 +51,7 @@
         {
           "model": "iphone",
           "color": "black",
-          "screen": "/Users/jsolee/Movies/Plato/captures/bitllets-cat-1796161712023.png",
+          "screen": "/Users/jsolee/Movies/Fresnel/captures/bitllets-cat-1796161712023.png",
           "float": 0.8
         }
       ],
@@ -105,7 +105,7 @@
         {
           "model": "iphone",
           "color": "silver",
-          "screen": "/Users/jsolee/Movies/Plato/captures/bitllets-cat-1796163740430.mp4",
+          "screen": "/Users/jsolee/Movies/Fresnel/captures/bitllets-cat-1796163740430.mp4",
           "float": 0.5
         }
       ],
@@ -162,7 +162,7 @@
         {
           "model": "iphone",
           "color": "black",
-          "screen": "/Users/jsolee/Movies/Plato/captures/bitllets-cat-1796161712023.png",
+          "screen": "/Users/jsolee/Movies/Fresnel/captures/bitllets-cat-1796161712023.png",
           "position": [
             -0.42,
             0,
@@ -178,7 +178,7 @@
         {
           "model": "iphone",
           "color": "black",
-          "screen": "/Users/jsolee/Movies/Plato/captures/bitllets-cat-1796163500294.png",
+          "screen": "/Users/jsolee/Movies/Fresnel/captures/bitllets-cat-1796163500294.png",
           "position": [
             0.42,
             0.12,
@@ -215,7 +215,7 @@
       "devices": [],
       "overlays": [
         {
-          "image": "/Users/jsolee/Movies/Plato/captures/bitllets-logo.png",
+          "image": "/Users/jsolee/Movies/Fresnel/captures/bitllets-logo.png",
           "y": 0.42,
           "width": 0.42,
           "anim": "pop",

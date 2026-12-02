@@ -3,179 +3,222 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Plató · A film set for your app</title>
-  <meta name="description" content="Plató films your live app on 3D devices under studio light and renders the reel on your Mac. Claude directs it from a chat.">
-  <meta name="theme-color" content="#121211">
-  <meta property="og:title" content="Plató · A film set for your app">
-  <meta property="og:description" content="3D device mockups and promo videos of live apps, rendered on your Mac and directed from a chat.">
+  <title>Fresnel · Your app, under studio light</title>
+  <meta name="description" content="Fresnel puts your live app inside 3D devices, lights it like a product and renders stills and reels on your Mac. Claude directs it from a chat.">
+  <meta name="theme-color" content="#0b0a08">
+  <meta property="og:title" content="Fresnel · Your app, under studio light">
+  <meta property="og:description" content="3D device mockups and reels of live apps, lit like a product, rendered on your Mac and directed from a chat.">
   <meta property="og:image" content="/og.jpg">
   <meta property="og:type" content="website">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="/brand/symbol.svg" type="image/svg+xml">
-  <link rel="preload" href="/fonts/Anton-Regular.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="/styles.css?v=4">
+  <link rel="icon" href="/brand/symbol-small.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+  <link rel="stylesheet" href="/styles.css?v=13">
 </head>
 <body>
   <a class="skip" href="#main" data-ca="Salta al contingut">Skip to content</a>
 
-  <header class="nav">
-    <a class="nav-mark" href="#top" aria-label="Plató, home"><img src="/brand/wordmark.svg" alt="Plató" width="96" height="41"></a>
-    <nav aria-label="Main">
-      <a href="#showcase" data-ca="Aparador">Showcase</a>
-      <a href="#how" data-ca="Com funciona">How it works</a>
-      <a href="#sets" data-ca="Platós">Sets</a>
-      <a href="#install" data-ca="Instal·la">Install</a>
+  <header class="nav" id="nav">
+    <a class="nav-mark" href="#top" aria-label="Fresnel"><img src="/brand/wordmark.svg" alt="" width="112" height="14"></a>
+    <nav aria-label="Sections">
+      <a href="#work" data-ca="Feina">Work</a>
+      <a href="#light" data-ca="Llum">Light</a>
+      <a href="#lens" data-ca="Lent">Lens</a>
+      <a href="#workflow" data-ca="Procés">Workflow</a>
+      <a href="#specs" data-ca="Fitxa">Specs</a>
     </nav>
     <div class="nav-end">
-      <button class="lang" type="button" aria-label="Català" data-ca-label="English">CA</button>
-      <a class="btn btn-primary" href="#install" data-ca="Aconsegueix Plató">Get Plató</a>
+      <button class="lang" type="button" aria-label="Català">CA</button>
+      <a class="btn btn-primary" href="#install" data-ca="Instal·la">Install</a>
     </div>
   </header>
 
   <main id="main">
-    <section class="hero" id="top" aria-label="Plató">
+    <section class="hero" id="top" aria-labelledby="hero-title">
       <div class="hero-stage">
+        <img class="hero-still" src="/media/relight/4.jpg" alt="" width="1600" height="1000" fetchpriority="high">
         <canvas class="hero-canvas" aria-hidden="true"></canvas>
-        <img class="hero-still" src="/media/orbit/38.jpg" alt="A phone showing bitllets.cat on a pedestal under a spotlight, rendered by Plató">
-        <div class="hero-copy">
-          <h1 class="display"><span data-ca="Un plató per">A film set</span><br><span data-ca="a la teva app">for your app</span></h1>
-          <p class="lede" data-ca="Plató filma la teva app en directe en dispositius 3D, amb llum d'estudi, i en renderitza el vídeo al teu Mac. Claude el dirigeix des d'un xat.">Plató films your live app on 3D devices under studio light and renders the reel on your Mac. Claude directs it from a chat.</p>
-          <div class="cta">
-            <a class="btn btn-primary btn-lg" href="#install" data-ca="Aconsegueix Plató">Get Plató</a>
-            <a class="btn btn-ghost btn-lg" href="#showcase" data-ca="Mira un reel">Watch a reel</a>
+      </div>
+      <div class="hero-copy">
+        <h1 class="display" id="hero-title"><span class="line" data-ca="La teva app,">Your app,</span> <span class="line" data-ca="sota llum d’estudi">under studio light</span></h1>
+        <p class="lede" data-ca="Fresnel posa la teva app en funcionament dins de dispositius 3D, la il·lumina com un producte i en renderitza imatges i vídeos al teu Mac. Claude la dirigeix des d’un xat.">Fresnel puts your live app inside 3D devices, lights it like a product and renders stills and reels on your Mac. Claude directs it from a chat.</p>
+        <div class="cta">
+          <a class="btn btn-primary btn-lg" href="#install" data-ca="Instal·la-la al Mac">Install for Mac</a>
+          <a class="link" href="#work" data-ca="Mira la feina">See the work</a>
+        </div>
+      </div>
+      <div class="instrument">
+        <p class="instrument-label" id="pad-label" data-ca="Mou la llum">Move the light</p>
+        <div class="pad" tabindex="0" role="slider" aria-labelledby="pad-label" aria-describedby="pad-help" aria-valuemin="-1.2" aria-valuemax="1.2" aria-valuenow="0" aria-valuetext="x 0.00, y 0.55">
+          <span class="pad-dot"></span>
+        </div>
+        <p class="readout" aria-hidden="true">key&ensp;x <span class="rx">0.00</span>&ensp;y <span class="ry">0.55</span>&ensp;z 0.80</p>
+        <p class="sr-only" id="pad-help" data-ca="Fes servir les fletxes per moure el focus principal.">Use the arrow keys to move the key light.</p>
+      </div>
+    </section>
+
+    <section class="section work" id="work" aria-labelledby="work-title">
+      <div class="wrap work-head">
+        <h2 id="work-title" data-ca="Fet amb Fresnel">Made with Fresnel</h2>
+        <p data-ca="Pantalles reals de bitllets.cat, gravades a Chrome i il·luminades a l’app. Totes les imatges d’aquesta pàgina les ha renderitzat Fresnel.">Real screens from <span translate="no">bitllets.cat</span>, recorded in Chrome and lit in the app. Every image on this page was rendered by Fresnel.</p>
+        <button class="btn btn-ghost pause" type="button" aria-pressed="false" data-ca="Atura" data-ca-alt="Reprèn" data-en-alt="Play">Pause</button>
+      </div>
+      <div class="strip" tabindex="0" role="region" aria-label="Reels">
+        <figure class="reel" style="--ar: 0.5625">
+          <video src="/media/reel.mp4" poster="/media/reel-poster.jpg" muted loop playsinline preload="none" aria-label="Launch reel for bitllets.cat in four shots"></video>
+          <figcaption><strong data-ca="Reel de llançament">Launch reel</strong> <span data-ca="9:16 · 4 preses · 12&nbsp;s">9:16 · 4 shots · 12&nbsp;s</span></figcaption>
+        </figure>
+        <figure class="reel" style="--ar: 0.5625">
+          <video src="/media/spin.mp4" poster="/media/spin-poster.jpg" muted loop playsinline preload="none" aria-label="Phone turning from its back to the screen under neon rims"></video>
+          <figcaption><strong data-ca="Gir">Spin reveal</strong> <span>9:16 · arch · neon · 6&nbsp;s</span></figcaption>
+        </figure>
+        <figure class="reel" style="--ar: 0.8">
+          <video src="/media/duo.mp4" poster="/media/duo-poster.jpg" muted loop playsinline preload="none" aria-label="Two phones floating among orange spheres"></video>
+          <figcaption><strong data-ca="Dos mòbils">Duo</strong> <span>4:5 · orbs · sunset · 5&nbsp;s</span></figcaption>
+        </figure>
+        <figure class="reel" style="--ar: 1.7778">
+          <video src="/media/laptop.mp4" poster="/media/laptop-poster.jpg" muted loop playsinline preload="none" aria-label="MacBook lid opening in a seamless white studio"></video>
+          <figcaption><strong data-ca="Portàtil">Laptop open</strong> <span>16:9 · cyc · daylight · 5.5&nbsp;s</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section light" id="light" aria-labelledby="light-title">
+      <div class="wrap light-grid">
+        <div class="light-frame">
+          <img class="set-image" src="/media/set_plinth.jpg" alt="" width="1200" height="1200" loading="lazy">
+        </div>
+        <div class="light-text">
+          <h2 id="light-title" data-ca="Tria un plató, la llum ve amb ell">Pick a set, the light comes with it</h2>
+          <p data-ca="Cada plató porta un pla de llum: focus principal, contrallums, rebot i boira. Canvia el color de la llum, l’etalonatge o els objectes, o mou qualsevol llum a mà.">Each set ships with a lighting plan: key, rims, wash and haze. Change the light’s color, the grade or the props, or move any light by hand.</p>
+          <div class="sets" role="radiogroup" aria-labelledby="light-title">
+            <button type="button" role="radio" aria-checked="true" data-set="plinth"><span data-ca="Pedestal">Plinth</span><small>spotlight · haze</small></button>
+            <button type="button" role="radio" aria-checked="false" tabindex="-1" data-set="cyc"><span data-ca="Ciclorama">Cyc</span><small>daylight · warm</small></button>
+            <button type="button" role="radio" aria-checked="false" tabindex="-1" data-set="arch"><span data-ca="Arc">Arch</span><small>neon · punch</small></button>
+            <button type="button" role="radio" aria-checked="false" tabindex="-1" data-set="orbs"><span data-ca="Esferes">Orbs</span><small>sunset · warm</small></button>
           </div>
-        </div>
-        <div class="timeline" aria-hidden="true"><span class="playhead"></span></div>
-      </div>
-    </section>
-
-    <section class="section" id="showcase" aria-labelledby="showcase-title">
-      <div class="wrap">
-        <div class="section-head">
-          <h2 id="showcase-title" data-ca="Reels fets amb Plató">Reels made with Plató</h2>
-          <p data-ca="Cada fotograma d'aquesta pàgina l'ha renderitzat Plató, amb captures i gravacions reals de bitllets.cat.">Every frame on this page was rendered by Plató, from real captures and recordings of <span translate="no">bitllets.cat</span>.</p>
-          <button class="btn btn-ghost pause" type="button" aria-pressed="false" data-ca="Atura els vídeos" data-ca-alt="Reprèn els vídeos" data-en-alt="Play videos">Pause videos</button>
-        </div>
-        <div class="reels">
-          <figure class="reel tall">
-            <video src="/media/reel.mp4" poster="/media/reel-poster.jpg" muted loop playsinline preload="metadata" aria-label="Launch reel for bitllets.cat"></video>
-            <figcaption><strong translate="no">bitllets.cat</strong> <span data-ca="Reel de llançament, 4 preses, 12 s">launch reel, 4 shots, 12 s</span></figcaption>
-          </figure>
-          <figure class="reel tall">
-            <video src="/media/spin.mp4" poster="/media/spin-poster.jpg" muted loop playsinline preload="metadata" aria-label="Phone spinning from its back to the screen on a neon arch set"></video>
-            <figcaption data-ca="Gir sobre l'arc, llum neó">Spin on the arch, neon light</figcaption>
-          </figure>
-          <figure class="reel post">
-            <video src="/media/duo.mp4" poster="/media/duo-poster.jpg" muted loop playsinline preload="metadata" aria-label="Two phones floating among orange spheres"></video>
-            <figcaption data-ca="Dos mòbils entre esferes, posta de sol">Two phones among orbs, sunset light</figcaption>
-          </figure>
-          <figure class="reel wide">
-            <video src="/media/laptop.mp4" poster="/media/laptop-poster.jpg" muted loop playsinline preload="metadata" aria-label="MacBook opening on a seamless white studio"></video>
-            <figcaption data-ca="El MacBook s'obre al ciclorama">MacBook opening on the cyc</figcaption>
-          </figure>
+          <pre class="json" aria-hidden="true"><code class="set-json"></code></pre>
         </div>
       </div>
     </section>
 
-    <section class="section" id="how" aria-labelledby="how-title">
+    <section class="section lens" id="lens" aria-labelledby="lens-title">
+      <div class="wrap lens-head">
+        <h2 id="lens-title" data-ca="Una lent, no un filtre de desenfocament">A lens, not a blur filter</h2>
+        <p data-ca="La profunditat de camp surt de la distància real de cada píxel a la lent, amb vuit mostres per fotograma. Obre el diafragma i el mòbil del fons es desenfoca com ho faria a través del vidre.">Depth of field comes from each pixel’s real distance to the lens, gathered over eight samples a frame. Open up and the phone behind falls out of focus the way it does through glass.</p>
+      </div>
       <div class="wrap">
-        <div class="section-head">
-          <h2 id="how-title" data-ca="De l'app en directe al reel acabat">From live app to finished reel</h2>
+        <div class="lens-frame">
+          <img class="ap ap-a" src="/media/aperture/0.jpg" alt="Two phones on a dark set, the front one in focus" width="1400" height="900" loading="lazy">
+          <img class="ap ap-b" src="/media/aperture/1.jpg" alt="" width="1400" height="900" loading="lazy">
         </div>
+        <div class="ring">
+          <label class="sr-only" for="aperture" data-ca="Diafragma">Aperture</label>
+          <input id="aperture" type="range" min="0" max="4" step="0.01" value="0" aria-valuetext="f/16">
+          <ol class="ring-marks" aria-hidden="true">
+            <li>f/16</li><li>f/8</li><li>f/4</li><li>f/2.8</li><li>f/1.4</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="section workflow" id="workflow" aria-labelledby="workflow-title">
+      <div class="wrap">
+        <h2 class="workflow-title" id="workflow-title" data-ca="D’un xat al muntatge final">From a chat to the final cut</h2>
         <ol class="steps">
-          <li class="step">
+          <li class="step step-capture">
             <div class="step-text">
-              <h3><span class="step-n">1</span> <span data-ca="Captura">Capture</span></h3>
-              <p data-ca="Plató obre l'app en un navegador real, espera que carregui i la grava en ús: scroll, tocs i text. Les pantalles de mòbil surten a mida d'iPhone 17 Pro, amb la barra d'estat d'iOS.">Plató opens your app in a real browser, waits for it to load and records it in use: scrolls, taps and typing. Phone screens come out at iPhone 17 Pro size, with an iOS status bar.</p>
+              <span class="step-n" aria-hidden="true">01</span>
+              <h3 data-ca="Filma l’app de veritat">Film the real app</h3>
+              <p data-ca="Fresnel obre la teva app a Chrome a l’escala del dispositiu i en grava tocs, desplaçaments i text reals. Res de captures enganxades.">Fresnel opens your app in Chrome at device scale and records real taps, scrolls and typing. No screenshots stitched together.</p>
             </div>
-            <img class="step-media capture" src="/media/capture.jpg" alt="The bitllets.cat home page captured at iPhone size with an iOS status bar" loading="lazy" width="402" height="874">
+            <div class="step-media">
+              <video class="capture" src="/media/recording.mp4" poster="/media/recording-poster.jpg" muted loop playsinline preload="none" aria-label="Recording of the bitllets.cat brand configurator in use"></video>
+              <button class="btn btn-ghost pause" type="button" aria-pressed="false" data-ca="Atura" data-ca-alt="Reprèn" data-en-alt="Play">Pause</button>
+            </div>
           </li>
-          <li class="step">
+          <li class="step step-direct">
             <div class="step-text">
-              <h3><span class="step-n">2</span> <span data-ca="Dirigeix">Direct</span></h3>
-              <p data-ca="Demana el vídeo a Claude. Llegeix la guia, tria un plató i un moviment de càmera, i revisa imatges fixes abans de renderitzar.">Ask Claude for the video. It reads the guide, picks a set and a camera move, and checks stills before it renders.</p>
+              <span class="step-n" aria-hidden="true">02</span>
+              <h3 data-ca="Dirigeix-la des d’un xat">Direct it from a chat</h3>
+              <p data-ca="Claude tria la plantilla, el plató, la llum i la càmera amb nou eines MCP, i revisa cada presa abans de seguir.">Claude picks the template, the set, the light and the camera through nine MCP tools, and checks each shot before it moves on.</p>
             </div>
-            <div class="chat" role="group" aria-label="Example session in Claude">
-              <p class="msg me" data-ca="Fes un reel d'Instagram de bitllets.cat: ensenya el configurador de marca en ús i acaba amb el logo.">Make an Instagram reel of bitllets.cat: show the brand configurator in use and end on the logo.</p>
+            <div class="step-media chat" role="group" aria-label="Example session in Claude">
+              <p class="msg me" data-ca="Fes un reel d’Instagram de bitllets.cat: ensenya el configurador de marca en ús i acaba amb el logo.">Make an Instagram reel of <span translate="no">bitllets.cat</span>: show the brand configurator in use and end on the logo.</p>
               <ul class="calls">
                 <li><code>guide</code></li>
-                <li><code>capture_url</code> <span translate="no">bitllets.cat</span> · phone</li>
-                <li><code>record_url</code> <span data-ca="6 tocs, 5,7 s">6 taps, 5.7 s</span></li>
+                <li><code>capture_url</code> <span translate="no">bitllets.cat</span> · iphone</li>
+                <li><code>record_url</code> <span data-ca="6 tocs · 5,7&nbsp;s">6 taps · 5.7&nbsp;s</span></li>
                 <li><code>list_templates</code> → promo_reel</li>
                 <li><code>render_image</code> × 4</li>
                 <li><code>render_video</code> → <code>render_status</code></li>
               </ul>
-              <p class="msg them" data-ca="Fet. Quatre preses: el ganxo sota el focus, el configurador amb llum de dia, el motor entre esferes i la targeta final.">Done. Four shots: the hook under a spotlight, the configurator in daylight, the engine among orbs, and the end card.</p>
+              <p class="msg them" data-ca="Fet. Quatre preses: el ganxo sota el focus, el configurador amb llum de dia, el motor entre esferes i la targeta final.">Done. Four shots: the hook under a spotlight, the configurator in daylight, the engine among orbs and the end card.</p>
             </div>
           </li>
-          <li class="step">
+          <li class="step step-render">
             <div class="step-text">
-              <h3><span class="step-n">3</span> <span data-ca="Renderitza">Render</span></h3>
-              <p data-ca="Tot es renderitza al teu Mac amb Metal: 8 mostres per fotograma per al desenfocament de moviment i vores netes. Un reel de 12 s a 1080 × 1920 tarda un minut.">Everything renders on your Mac with Metal: 8 samples a frame for motion blur and clean edges. A 12 s reel at 1080 × 1920 takes about a minute.</p>
+              <span class="step-n" aria-hidden="true">03</span>
+              <h3 data-ca="Revisa i renderitza">Review, then render</h3>
+              <p data-ca="Abans del render final, Claude llegeix un full de contactes de sis fotogrames i corregeix el que no funciona. Tot es renderitza al teu Mac.">Before the final render, Claude reads a contact sheet of six frames and fixes what looks off. Everything renders on your Mac.</p>
             </div>
-            <img class="step-media sheet" src="/media/contact.jpg" alt="Six frames from the bitllets.cat reel" loading="lazy" width="1528" height="440">
+            <div class="step-media">
+              <img class="contact" src="/media/contact.jpg" alt="Contact sheet with six frames of the reel" width="1480" height="427" loading="lazy">
+            </div>
           </li>
         </ol>
       </div>
     </section>
 
-    <section class="section sets" id="sets" aria-labelledby="sets-title">
-      <div class="wrap sets-grid">
-        <div class="sets-text">
-          <h2 id="sets-title" data-ca="Tria un plató, la llum ve amb ell">Pick a set, the light comes with it</h2>
-          <p data-ca="Cada plató és un estudi 3D de veritat: un terra que puja en corba fins a la paret, atrezzo i llums que hi cauen amb ombres suaus.">Each set is a real 3D studio: a floor that sweeps up into the wall, props, and lights that fall on them with soft shadows.</p>
-          <div class="set-buttons" role="group" aria-label="Sets">
-            <button type="button" data-set="plinth" aria-pressed="true" data-ca="Pedestal">Plinth</button>
-            <button type="button" data-set="cyc" aria-pressed="false" data-ca="Ciclorama">Cyc</button>
-            <button type="button" data-set="arch" aria-pressed="false" data-ca="Arc">Arch</button>
-            <button type="button" data-set="orbs" aria-pressed="false" data-ca="Esferes">Orbs</button>
-            <button type="button" data-set="void" aria-pressed="false" data-ca="Buit">Void</button>
-          </div>
-          <p class="set-caption" aria-live="polite"></p>
-        </div>
-        <img class="set-image" src="/media/set_plinth.jpg" alt="" width="1200" height="1200">
-      </div>
-    </section>
-
-    <section class="section" aria-labelledby="devices-title">
+    <section class="section devices-section" aria-labelledby="devices-title">
       <div class="wrap">
-        <div class="section-head">
-          <h2 id="devices-title" data-ca="Quatre dispositius, dibuixats pel renderitzador">Four devices, drawn by the renderer</h2>
-          <p data-ca="Sense models 3D: cada dispositiu és geometria calculada al moment, amb vores perfectes a qualsevol mida.">No 3D models: each device is geometry computed on the fly, with perfect edges at any size.</p>
+        <div class="devices-head">
+          <h2 id="devices-title" data-ca="Quatre dispositius, modelats al renderitzador">Four devices, modeled in the renderer</h2>
+          <p data-ca="Sense fitxers 3D: cada marc, vidre i bisell és geometria calculada a cada píxel. Nou acabats, de negre espacial a taronja còsmic, o qualsevol color.">No 3D files: every frame, glass and bezel is geometry computed per pixel. Nine finishes, from space black to cosmic orange, or any color.</p>
         </div>
         <ul class="devices">
-          <li><img src="/media/dev_iphone.jpg" alt="" loading="lazy" width="1000" height="1000"><span>iPhone 17 Pro</span></li>
-          <li><img src="/media/dev_android.jpg" alt="" loading="lazy" width="1000" height="1000"><span>Pixel</span></li>
-          <li><img src="/media/dev_ipad.jpg" alt="" loading="lazy" width="1000" height="1000"><span>iPad Pro</span></li>
-          <li><img src="/media/dev_macbook.jpg" alt="" loading="lazy" width="1000" height="1000"><span data-ca="MacBook Pro, amb la tapa animada">MacBook Pro, with an animated lid</span></li>
+          <li><img src="/media/dev_iphone.jpg" alt="" width="1000" height="1000" loading="lazy"><span translate="no">iPhone 17 Pro</span></li>
+          <li><img src="/media/dev_android.jpg" alt="" width="1000" height="1000" loading="lazy"><span translate="no">Pixel</span></li>
+          <li><img src="/media/dev_ipad.jpg" alt="" width="1000" height="1000" loading="lazy"><span translate="no">iPad Pro</span></li>
+          <li><img src="/media/dev_macbook.jpg" alt="" width="1000" height="1000" loading="lazy"><span translate="no">MacBook Pro</span></li>
         </ul>
       </div>
     </section>
 
-    <section class="section" aria-labelledby="specs-title">
-      <div class="wrap specs-wrap">
-        <h2 id="specs-title" data-ca="Al teu Mac, sense pujar res">On your Mac, nothing uploaded</h2>
+    <section class="section specs-section" id="specs" aria-labelledby="specs-title">
+      <div class="wrap specs-grid">
+        <div class="specs-head">
+          <h2 id="specs-title" data-ca="Fitxa tècnica">Spec sheet</h2>
+          <p data-ca="Tot corre al teu Mac. No es puja res i no hi ha marca d’aigua.">Everything runs on your Mac. Nothing is uploaded and there is no watermark.</p>
+        </div>
         <dl class="specs">
-          <div><dt>55 ms</dt><dd data-ca="per fotograma a 1080 × 1920 amb supersampling 2×, en un M4">a frame at 1080 × 1920 with 2× supersampling, on an M4</dd></div>
-          <div><dt>8</dt><dd data-ca="mostres per fotograma en qualitat cinema: desenfocament de moviment i bokeh suau">samples a frame in cinematic quality: motion blur and smooth bokeh</dd></div>
-          <div><dt>9</dt><dd data-ca="eines MCP perquè Claude capturi, dirigeixi i renderitzi">MCP tools for Claude to capture, direct and render</dd></div>
-          <div><dt>0</dt><dd data-ca="marques d'aigua">watermarks</dd></div>
+          <div><dt data-ca="Renderitzador">Renderer</dt><dd data-ca="Ray marching de camps de distància sobre Metal">Signed-distance ray marching on Metal</dd></div>
+          <div><dt data-ca="Mostres">Samples</dt><dd data-ca="8 subfotogrames per fotograma: desenfocament de moviment, antialiàsing i bokeh">8 subframes a frame: motion blur, antialiasing and bokeh</dd></div>
+          <div><dt data-ca="Temps">Time</dt><dd data-ca="0,2&nbsp;s per una imatge de 1080&nbsp;×&nbsp;1920 amb 8 mostres, en un Apple M4">0.2&nbsp;s for a 1080&nbsp;×&nbsp;1920 still with 8 samples, on an Apple M4</dd></div>
+          <div><dt data-ca="Sortida">Output</dt><dd data-ca="PNG i MP4 H.264 (bt709), a qualsevol mida">PNG and H.264 MP4 (bt709), at any size</dd></div>
+          <div><dt data-ca="Captura">Capture</dt><dd data-ca="Chrome a l’escala del dispositiu, amb tocs, desplaçaments i text reals">Chrome at device scale, with real taps, scrolls and typing</dd></div>
+          <div><dt data-ca="Platós">Sets</dt><dd translate="no">void · plinth · cyc · arch · orbs</dd></div>
+          <div><dt data-ca="Llum">Lighting</dt><dd translate="no">studio · spotlight · neon · sunset · daylight</dd></div>
+          <div><dt data-ca="Etalonatge">Grade</dt><dd translate="no">warm · cool · teal-orange · mono · punch · matte</dd></div>
+          <div><dt data-ca="Eines MCP">MCP tools</dt><dd translate="no">guide · list_templates · capture_url · record_url · capture_simulator · render_image · render_video · render_status · open_in_app</dd></div>
         </dl>
       </div>
     </section>
 
     <section class="section install" id="install" aria-labelledby="install-title">
       <div class="wrap install-grid">
-        <div>
-          <h2 id="install-title" data-ca="Aconsegueix Plató">Get Plató</h2>
-          <p data-ca="Necessita un Mac amb Apple Silicon, Rust, ffmpeg i Google Chrome. Compila l'app, la instal·la a Aplicacions i la connecta a Claude.">Needs an Apple Silicon Mac, Rust, ffmpeg and Google Chrome. Build the app, install it in Applications and connect it to Claude.</p>
-          <a class="btn btn-primary btn-lg" href="https://github.com/Jsolee/plato" data-ca="Veure a GitHub">View on GitHub</a>
+        <div class="install-text">
+          <h2 id="install-title" data-ca="Instal·la-la">Install</h2>
+          <p data-ca="Necessita un Mac amb Apple Silicon, Rust, ffmpeg i Google Chrome. Per a Claude Desktop, afegeix la mateixa ordre a mcpServers.">Needs an Apple Silicon Mac, Rust, ffmpeg and Google Chrome. For Claude Desktop, add the same command under mcpServers.</p>
+          <a class="link" href="https://github.com/Jsolee/fresnel" data-ca="Codi a GitHub">Source on GitHub</a>
         </div>
-        <div class="code" role="group" aria-label="Install commands">
-          <pre><code>git clone https://github.com/Jsolee/plato
-cd plato &amp;&amp; ./bundle.sh --install
-claude mcp add --scope user plato -- \
-  "/Applications/Plató.app/Contents/MacOS/plato" mcp</code></pre>
+        <div class="code">
+          <pre aria-label="Install commands"><code>git clone https://github.com/Jsolee/fresnel
+cd fresnel &amp;&amp; ./bundle.sh --install
+claude mcp add --scope user fresnel -- \
+  /Applications/Fresnel.app/Contents/MacOS/fresnel mcp</code></pre>
           <button class="btn btn-ghost copy" type="button" data-ca="Copia" data-ca-alt="Copiat" data-en-alt="Copied">Copy</button>
         </div>
       </div>
@@ -183,13 +226,15 @@ claude mcp add --scope user plato -- \
   </main>
 
   <footer class="footer">
-    <div class="wrap footer-row">
-      <img src="/brand/wordmark.svg" alt="Plató" width="80" height="34">
-      <p data-ca="Un plató per a la teva app, dirigit des d'un xat">A film set for your app, directed from a chat</p>
-      <a href="https://github.com/Jsolee/plato">GitHub</a>
+    <div class="wrap">
+      <svg class="footer-mark" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 914 112"><g fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="butt" stroke-linejoin="miter"><path transform="translate(0,0)" d="M5.5,0 V100"/><path transform="translate(0,0)" d="M0,5.5 H92"/><path transform="translate(0,0)" d="M0,50 H80"/><path transform="translate(130,0)" d="M5.5,0 V100"/><path transform="translate(130,0)" d="M0,5.5 H76.5 A22,22 0 0 1 98.5,27.5 V33 A22,22 0 0 1 76.5,55 H0"/><path transform="translate(130,0)" d="M62,55 L101,100"/><path transform="translate(272,0)" d="M5.5,0 V100"/><path transform="translate(272,0)" d="M0,5.5 H92"/><path transform="translate(272,0)" d="M0,50 H84"/><path transform="translate(272,0)" d="M0,94.5 H92"/><path transform="translate(402,0)" d="M104,5.5 H27.5 A22,22 0 0 0 5.5,27.5 V28 A22,22 0 0 0 27.5,50 H76.5 A22,22 0 0 1 98.5,72 V72.5 A22,22 0 0 1 76.5,94.5 H0"/><path transform="translate(544,0)" d="M5.5,0 V100"/><path transform="translate(544,0)" d="M98.5,0 V100"/><path transform="translate(544,0)" d="M7,0 L97,100"/><path transform="translate(686,0)" d="M5.5,0 V100"/><path transform="translate(686,0)" d="M0,5.5 H92"/><path transform="translate(686,0)" d="M0,50 H84"/><path transform="translate(686,0)" d="M0,94.5 H92"/><path transform="translate(816,0)" d="M5.5,0 V100"/><path transform="translate(816,0)" d="M0,94.5 H86"/></g></svg>
+      <div class="footer-row">
+        <p data-ca="La teva app, sota llum d’estudi">Your app, under studio light</p>
+        <a href="https://github.com/Jsolee/fresnel">GitHub</a>
+      </div>
     </div>
   </footer>
 
-  <script src="/app.js?v=3" defer></script>
+  <script src="/app.js?v=13" defer></script>
 </body>
 </html>

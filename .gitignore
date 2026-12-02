@@ -2,3 +2,4 @@ target/
 assets/icon_raw.png
 brand/icon/icon-1024.png
 .claude/
+.playwright-mcp/

@@ -1,0 +1,77 @@
+{
+  "size": "1400x900",
+  "quality": 3,
+  "background": {
+    "colors": [
+      "#100e0b",
+      "#0b0a08"
+    ]
+  },
+  "effects": {
+    "set": "cyc",
+    "lighting": "studio",
+    "light": [
+      -0.6,
+      0.9,
+      0.7
+    ],
+    "set_color": "#1a1712",
+    "dof": 30,
+    "focus": 4.3,
+    "bloom": 0.15,
+    "vignette": 0.15,
+    "grain": 0,
+    "reflection": 0.12,
+    "ground_gap": 0.3,
+    "light_color": "#ffe6c2",
+    "env": 1.2
+  },
+  "shots": [
+    {
+      "duration": 1,
+      "camera": {
+        "yaw": -20,
+        "pitch": 6,
+        "distance": 5.4,
+        "fov": 28,
+        "target": [
+          0.1,
+          0,
+          -0.5
+        ]
+      },
+      "devices": [
+        {
+          "model": "iphone",
+          "color": "black",
+          "screen": "/Users/jsolee/Movies/Fresnel/captures/bitllets-cat-1796161712023.png",
+          "position": [
+            -0.75,
+            0,
+            0.4
+          ],
+          "rotation": [
+            0,
+            16,
+            0
+          ]
+        },
+        {
+          "model": "iphone",
+          "color": "silver",
+          "screen": "/Users/jsolee/Movies/Fresnel/captures/bitllets-cat-1796163500294.png",
+          "position": [
+            0.95,
+            0.1,
+            -1.8
+          ],
+          "rotation": [
+            0,
+            -14,
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}

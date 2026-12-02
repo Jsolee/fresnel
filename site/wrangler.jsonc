@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "plato",
+  "name": "fresnel",
   "compatibility_date": "2026-11-01",
   "assets": { "directory": "./public" }
 }

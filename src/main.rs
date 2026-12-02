@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 fn usage() -> ! {
     eprintln!(
-        "Plató — 3D device mockups & promo videos\n\n  plato [scene.json]              open the editor\n  plato render <scene.json> <out.mp4|out.png> [--time s]\n  plato capture <url> [phone|tablet|desktop] [steps-json] [--full]\n  plato record <url> [phone|tablet|desktop] <steps-json> [--setup steps-json]\n  plato mcp                       MCP server on stdio"
+        "Fresnel — 3D device mockups & promo videos\n\n  fresnel [scene.json]              open the editor\n  fresnel render <scene.json> <out.mp4|out.png> [--time s]\n  fresnel capture <url> [phone|tablet|desktop] [steps-json] [--full]\n  fresnel record <url> [phone|tablet|desktop] <steps-json> [--setup steps-json]\n  fresnel mcp                       MCP server on stdio"
     );
     std::process::exit(2)
 }

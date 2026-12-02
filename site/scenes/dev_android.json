@@ -1,4 +1,45 @@
-{"size":"1000x1000","quality":3,"background":{"colors":["#121211","#121211"]},
- "effects":{"set":"void","lighting":"studio","dof":2,"bloom":0.12,"vignette":0,"grain":0,"shadow":0.8,"ground_gap":0.15},
- "shots":[{"duration":1,"camera":{"yaw":24,"pitch":8,"distance":4.4,"fov":28},
-   "devices":[{"model":"android","color":"silver","screen":"/Users/jsolee/Movies/Plato/captures/bitllets-cat-1796163500294.png","rotation":[0,-12,0]}]}]}
+{
+  "size": "1000x1000",
+  "quality": 3,
+  "background": {
+    "colors": [
+      "#0b0a08",
+      "#0b0a08"
+    ]
+  },
+  "effects": {
+    "set": "void",
+    "lighting": "neon",
+    "dof": 2,
+    "bloom": 0.12,
+    "vignette": 0,
+    "grain": 0,
+    "shadow": 0.7,
+    "ground_gap": 0.15,
+    "light_color": "#f5d4a1",
+    "env": 1.8
+  },
+  "shots": [
+    {
+      "duration": 1,
+      "camera": {
+        "yaw": 24,
+        "pitch": 8,
+        "distance": 4.4,
+        "fov": 28
+      },
+      "devices": [
+        {
+          "model": "android",
+          "color": "silver",
+          "screen": "/Users/jsolee/Movies/Fresnel/captures/bitllets-cat-1796163500294.png",
+          "rotation": [
+            0,
+            -12,
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -8,14 +8,14 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime};
 
-// Plató palette (brand/BRAND.md): the set is black, the spike tape marks where the action is.
-const CINEFOIL: Color32 = Color32::from_rgb(0x12, 0x12, 0x11);
-const FLAG: Color32 = Color32::from_rgb(0x1c, 0x1c, 0x1a);
-const DUVETYNE: Color32 = Color32::from_rgb(0x2a, 0x2a, 0x27);
-const DUVETYNE_HOVER: Color32 = Color32::from_rgb(0x35, 0x35, 0x31);
-const GRIP: Color32 = Color32::from_rgb(0x9a, 0x9a, 0x94);
-const PAPER: Color32 = Color32::from_rgb(0xf1, 0xf1, 0xef);
-const SPIKE: Color32 = Color32::from_rgb(0xff, 0x3d, 0x8b);
+// Fresnel palette (DESIGN.md): warm blacks, bone text, one tungsten light for action and selection.
+const INK: Color32 = Color32::from_rgb(0x0b, 0x0a, 0x08);
+const INK_2: Color32 = Color32::from_rgb(0x14, 0x12, 0x10);
+const INK_3: Color32 = Color32::from_rgb(0x25, 0x22, 0x20);
+const INK_4: Color32 = Color32::from_rgb(0x31, 0x2e, 0x2b);
+const ASH: Color32 = Color32::from_rgb(0xa8, 0xa4, 0x9e);
+const BONE: Color32 = Color32::from_rgb(0xf3, 0xf0, 0xea);
+const TUNGSTEN: Color32 = Color32::from_rgb(0xf5, 0xd4, 0xa1);
 const MODELS: [&str; 4] = ["iphone", "android", "ipad", "macbook"];
 const FINISHES: [&str; 9] = ["black", "silver", "white", "orange", "blue", "titanium", "green", "midnight", "pink"];
 const EASES: [&str; 7] = ["smooth", "ease", "linear", "in", "out", "expo", "spring"];
@@ -28,10 +28,10 @@ const SIZES: [(&str, &str); 5] = [("story", "Story 9:16"), ("post", "Post 4:5"),
 
 pub fn run(path: PathBuf) -> eframe::Result {
     let opts = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1480.0, 960.0]).with_min_inner_size([960.0, 640.0]).with_title("Plató"),
+        viewport: egui::ViewportBuilder::default().with_inner_size([1480.0, 960.0]).with_min_inner_size([960.0, 640.0]).with_title("Fresnel"),
         ..Default::default()
     };
-    eframe::run_native("Plató", opts, Box::new(move |cc| Ok(Box::new(App::new(cc, path)))))
+    eframe::run_native("Fresnel", opts, Box::new(move |cc| Ok(Box::new(App::new(cc, path)))))
 }
 
 type Job = Arc<Mutex<(f32, Option<Result<PathBuf, String>>)>>;
@@ -57,7 +57,7 @@ struct App {
     status: String,
     done: Option<PathBuf>,
     wordmark: Option<egui::TextureHandle>,
-    /// PLATO_SNAPSHOT=out.png [PLATO_SNAPSHOT_T=seconds]: save a window screenshot and quit (README images)
+    /// FRESNEL_SNAPSHOT=out.png [FRESNEL_SNAPSHOT_T=seconds]: save a window screenshot and quit (README images)
     snapshot: Option<(String, u32)>,
 }
 
@@ -74,22 +74,22 @@ fn theme(ctx: &egui::Context) {
     }
     ctx.set_fonts(fonts);
     let mut v = egui::Visuals::dark();
-    v.panel_fill = FLAG;
-    v.window_fill = FLAG;
-    v.extreme_bg_color = CINEFOIL;
-    v.faint_bg_color = DUVETYNE;
-    v.window_stroke = egui::Stroke::new(1.0, DUVETYNE);
-    v.selection.bg_fill = SPIKE;
-    v.selection.stroke = egui::Stroke::new(1.0, CINEFOIL);
-    v.hyperlink_color = SPIKE;
+    v.panel_fill = INK_2;
+    v.window_fill = INK_2;
+    v.extreme_bg_color = INK;
+    v.faint_bg_color = INK_3;
+    v.window_stroke = egui::Stroke::new(1.0, INK_3);
+    v.selection.bg_fill = TUNGSTEN;
+    v.selection.stroke = egui::Stroke::new(1.0, INK);
+    v.hyperlink_color = TUNGSTEN;
     let r = egui::CornerRadius::same(6);
-    v.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, GRIP);
-    v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, DUVETYNE);
-    for (w, fill) in [(&mut v.widgets.inactive, DUVETYNE), (&mut v.widgets.hovered, DUVETYNE_HOVER), (&mut v.widgets.active, DUVETYNE_HOVER), (&mut v.widgets.open, DUVETYNE)] {
+    v.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, ASH);
+    v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, INK_3);
+    for (w, fill) in [(&mut v.widgets.inactive, INK_3), (&mut v.widgets.hovered, INK_4), (&mut v.widgets.active, INK_4), (&mut v.widgets.open, INK_3)] {
         w.bg_fill = fill;
         w.weak_bg_fill = fill;
         w.bg_stroke = egui::Stroke::NONE;
-        w.fg_stroke = egui::Stroke::new(1.0, PAPER);
+        w.fg_stroke = egui::Stroke::new(1.0, BONE);
         w.corner_radius = r;
         w.expansion = 0.0;
     }
@@ -123,7 +123,7 @@ fn blank_template() -> Scene {
 
 impl App {
     fn new(cc: &eframe::CreationContext, path: PathBuf) -> Self {
-        let rs = cc.wgpu_render_state.as_ref().expect("Plató needs the wgpu renderer");
+        let rs = cc.wgpu_render_state.as_ref().expect("Fresnel needs the wgpu renderer");
         rs.device.on_uncaptured_error(Arc::new(|e: wgpu::Error| eprintln!("wgpu: {e}")));
         let r = Renderer::new(rs.device.clone(), rs.queue.clone());
         theme(&cc.egui_ctx);
@@ -154,11 +154,11 @@ impl App {
             status: String::new(),
             done: None,
             wordmark,
-            snapshot: std::env::var("PLATO_SNAPSHOT").ok().map(|p| (p, 0)),
+            snapshot: std::env::var("FRESNEL_SNAPSHOT").ok().map(|p| (p, 0)),
         };
         if app.snapshot.is_some() {
             app.playing = false;
-            app.t = std::env::var("PLATO_SNAPSHOT_T").ok().and_then(|t| t.parse().ok()).unwrap_or(1.5);
+            app.t = std::env::var("FRESNEL_SNAPSHOT_T").ok().and_then(|t| t.parse().ok()).unwrap_or(1.5);
         }
         if !app.path.exists() {
             app.save();
@@ -247,7 +247,7 @@ impl App {
 
     fn start_export(&mut self, ctx: &egui::Context, png: bool) {
         let ext = if png { "png" } else { "mp4" };
-        let Some(out) = rfd::FileDialog::new().set_directory(scene::workdir("renders")).set_file_name(format!("plato.{ext}")).save_file() else { return };
+        let Some(out) = rfd::FileDialog::new().set_directory(scene::workdir("renders")).set_file_name(format!("fresnel.{ext}")).save_file() else { return };
         let job: Job = Arc::new(Mutex::new((0.0, None)));
         let (j, scene, t, ctx) = (job.clone(), self.scene.clone(), self.t, ctx.clone());
         std::thread::spawn(move || {
@@ -275,10 +275,10 @@ impl App {
         ui.horizontal(|ui| {
             match &self.wordmark {
                 Some(t) => {
-                    ui.add(egui::Image::new((t.id(), vec2(18.0 * 2.34, 18.0))));
+                    ui.add(egui::Image::new((t.id(), vec2(12.0 * 8.16, 12.0))));
                 }
                 None => {
-                    ui.label(RichText::new("Plató").strong().color(PAPER));
+                    ui.label(RichText::new("FRESNEL").color(BONE));
                 }
             }
             ui.add_space(12.0);
@@ -327,7 +327,7 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.toggle_value(&mut self.show_json, "JSON").on_hover_text("Edit the scene as JSON");
                 let busy = self.job.is_some();
-                if ui.add_enabled(!busy, egui::Button::new(RichText::new("Render video").color(CINEFOIL)).fill(SPIKE)).on_hover_text("Export the whole scene as mp4").clicked() {
+                if ui.add_enabled(!busy, egui::Button::new(RichText::new("Render video").color(INK)).fill(TUNGSTEN)).on_hover_text("Export the whole scene as mp4").clicked() {
                     self.start_export(ui.ctx(), false);
                 }
                 if ui.add_enabled(!busy, egui::Button::new("Still")).on_hover_text("Export this frame as png").clicked() {
@@ -443,7 +443,7 @@ impl App {
         });
         ui.separator();
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Shots").color(PAPER));
+            ui.label(RichText::new("Shots").color(BONE));
             for i in 0..sc.shots.len() {
                 if ui.selectable_label(self.shot == i, format!(" {} ", i + 1)).clicked() {
                     self.shot = i;
@@ -477,20 +477,20 @@ impl App {
             ui.monospace(format!("{:5.2} / {:.2}s", self.t, dur));
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::click_and_drag());
             let p = ui.painter();
-            p.rect_filled(rect, 6.0, CINEFOIL);
+            p.rect_filled(rect, 6.0, INK);
             let mut x = rect.left();
             for (i, s) in self.scene.shots.iter().enumerate() {
                 let w = s.duration.max(0.1) / dur * rect.width();
                 let r = egui::Rect::from_min_size(pos2(x + 1.0, rect.top()), vec2(w - 2.0, rect.height()));
-                p.rect_filled(r, 5.0, if i == self.shot { DUVETYNE_HOVER } else { DUVETYNE });
+                p.rect_filled(r, 5.0, if i == self.shot { INK_4 } else { INK_3 });
                 if i == self.shot {
-                    p.rect_filled(egui::Rect::from_min_size(r.left_top(), vec2(r.width(), 2.0)), 0.0, SPIKE);
+                    p.rect_filled(egui::Rect::from_min_size(r.left_top(), vec2(r.width(), 2.0)), 0.0, TUNGSTEN);
                 }
-                p.text(r.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, format!("Shot {}  {:.1} s", i + 1, s.duration), egui::FontId::proportional(12.0), if i == self.shot { PAPER } else { GRIP });
+                p.text(r.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, format!("Shot {}  {:.1} s", i + 1, s.duration), egui::FontId::proportional(12.0), if i == self.shot { BONE } else { ASH });
                 x += w;
             }
             let px = rect.left() + self.t / dur * rect.width();
-            p.line_segment([pos2(px, rect.top() - 3.0), pos2(px, rect.bottom() + 3.0)], (2.0, SPIKE));
+            p.line_segment([pos2(px, rect.top() - 3.0), pos2(px, rect.bottom() + 3.0)], (2.0, TUNGSTEN));
             if let Some(pos) = resp.interact_pointer_pos().filter(|_| resp.dragged() || resp.clicked()) {
                 self.t = ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0) * dur;
                 self.shot = self.scene.locate(self.t).0;
@@ -563,7 +563,7 @@ impl App {
             }
         }
         let p = ui.painter();
-        p.rect_filled(rect.expand(1.0), 4.0, FLAG);
+        p.rect_filled(rect.expand(1.0), 4.0, INK_2);
         if let Some((id, _)) = self.tex {
             p.image(id, rect, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
@@ -620,7 +620,7 @@ impl eframe::App for App {
             egui::Panel::right("json").resizable(true).default_size(420.0).show(ui, |ui| self.json_ui(ui));
         }
         egui::Panel::bottom("timeline").show(ui, |ui| self.timeline(ui));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(CINEFOIL)).show(ui, |ui| self.preview(ui, frame));
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(INK)).show(ui, |ui| self.preview(ui, frame));
     }
 }
 
@@ -771,7 +771,7 @@ fn track(ui: &mut Ui, label: &str, t: &mut Track, range: RangeInclusive<f32>, sp
                 }
             }
             Track::Keys(k) => {
-                ui.label(RichText::new(format!("{} keyframes", k.len())).color(SPIKE));
+                ui.label(RichText::new(format!("{} keyframes", k.len())).color(TUNGSTEN));
                 if ui.small_button("×").clicked() {
                     new = Some(Track::Const(k.first().map(|x| x[1]).unwrap_or(0.0)));
                 }

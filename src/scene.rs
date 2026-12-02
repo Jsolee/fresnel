@@ -335,6 +335,9 @@ pub struct Effects {
     pub motion_blur: f32,
     /// neutral | warm | cool | teal-orange | mono | punch | matte
     pub grade: String,
+    /// Tints the key and rim lights (e.g. "#f5d4a1" tungsten, or a brand color).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub light_color: Option<String>,
 }
 
 impl Default for Effects {
@@ -360,6 +363,7 @@ impl Default for Effects {
             haze: None,
             motion_blur: 0.5,
             grade: "neutral".into(),
+            light_color: None,
         }
     }
 }
@@ -486,14 +490,14 @@ pub fn linear(c: [f32; 3]) -> [f32; 3] {
     c.map(|x| if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) })
 }
 
-/// Expands `~/`; bare relative names that do not exist resolve against ~/Movies/Plato/captures.
+/// Expands `~/`; bare relative names that do not exist resolve against ~/Movies/Fresnel/captures.
 pub fn expand(p: &str) -> PathBuf {
     if let Some(rest) = p.strip_prefix("~/") {
         return home().join(rest);
     }
     let pb = PathBuf::from(p);
     if pb.is_relative() && !pb.exists() {
-        let c = home().join("Movies/Plato/captures").join(p);
+        let c = home().join("Movies/Fresnel/captures").join(p);
         if c.exists() {
             return c;
         }
@@ -505,9 +509,9 @@ pub fn home() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into()))
 }
 
-/// ~/Movies/Plato, created on demand.
+/// ~/Movies/Fresnel, created on demand.
 pub fn workdir(sub: &str) -> PathBuf {
-    let d = home().join("Movies/Plato").join(sub);
+    let d = home().join("Movies/Fresnel").join(sub);
     let _ = std::fs::create_dir_all(&d);
     d
 }

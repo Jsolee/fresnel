@@ -249,7 +249,7 @@ impl Renderer {
         });
         let sprite_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[uni, smp, tex_entry(2)] });
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("plato"),
+            label: Some("fresnel"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
         });
         let smodule = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("sprite"), source: wgpu::ShaderSource::Wgsl(SPRITE_WGSL.into()) });
@@ -644,7 +644,8 @@ impl Renderer {
 
         // lights
         let lk = look(&fx.lighting);
-        let custom_dir = fx.lighting == "studio" || !["spotlight", "neon", "sunset", "daylight"].contains(&fx.lighting.as_str());
+        // an explicit `light` direction wins over the preset's own
+        let custom_dir = fx.lighting == "studio" || fx.light != crate::scene::Effects::default().light || !["spotlight", "neon", "sunset", "daylight"].contains(&fx.lighting.as_str());
         let kdir = Vec3::from(if custom_dir { fx.light } else { lk.dir }).normalize_or(Vec3::Y);
         let (dist, cone) = if set_kind > 0.0 { (lk.dist * hs.max(1.0), lk.cone) } else { (40.0, [80.0, 60.0]) };
         let kp = hc + kdir * dist;
@@ -658,12 +659,15 @@ impl Renderer {
         g.prop_col = [prop_lin[0], prop_lin[1], prop_lin[2], hs];
         g.anchor = [hc.x, hc.y, hc.z, top];
         g.light = [-aim.x, -aim.y, -aim.z, 1.0];
-        let kc = lin(lk.key, 1.0);
+        let tint = fx.light_color.as_deref().map(|c| lin(c, 1.0)).unwrap_or([1.0; 3]);
+        let kc = lin(lk.key, 1.0).map(|c| c).iter().zip(tint).map(|(a, b)| a * b).collect::<Vec<_>>();
+        let kc = [kc[0], kc[1], kc[2]];
         g.key_pos = [kp.x, kp.y, kp.z, lk.key_i];
         g.key_dir = [aim.x, aim.y, aim.z, cone[0].to_radians().cos()];
         g.key_col = [kc[0], kc[1], kc[2], cone[1].to_radians().cos()];
-        let rl = lin(lk.rims[0].0, lk.rims[0].1);
-        let rr = lin(lk.rims[1].0, lk.rims[1].1);
+        let tinted = |c: [f32; 3]| if fx.light_color.is_some() { [c.iter().sum::<f32>() / 3.0 * tint[0], c.iter().sum::<f32>() / 3.0 * tint[1], c.iter().sum::<f32>() / 3.0 * tint[2]] } else { c };
+        let rl = tinted(lin(lk.rims[0].0, lk.rims[0].1));
+        let rr = tinted(lin(lk.rims[1].0, lk.rims[1].1));
         g.rim_l = [rl[0], rl[1], rl[2], 0.0];
         g.rim_r = [rr[0], rr[1], rr[2], 0.0];
         let wash = match &bg.glow {

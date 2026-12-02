@@ -1,4 +1,4 @@
-// Plató renderer: SDF raymarched devices and sets, studio lights, post (DoF, motion blur accumulation, bloom, grade).
+// Fresnel renderer: SDF raymarched devices and sets, studio lights, post (DoF, motion blur accumulation, bloom, grade).
 
 struct Dev {
   inv_rot: mat4x4<f32>,   // world -> local rotation

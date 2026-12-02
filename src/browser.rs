@@ -244,7 +244,7 @@ const RUNNER: &str = r#"async (steps) => {
         await sleep(st.after ?? 400);
       }
       if (st.eval) await (0, eval)(st.eval);
-    } catch (err) { console.warn('plato step', err); }
+    } catch (err) { console.warn('fresnel step', err); }
   }
   window.__smDone = true;
 }"#;

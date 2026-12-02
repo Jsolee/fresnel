@@ -1,0 +1,45 @@
+{
+  "size": "824x824",
+  "quality": 3,
+  "background": {
+    "colors": [
+      "#0b0a08",
+      "#0b0a08"
+    ]
+  },
+  "effects": {
+    "set": "void",
+    "ground": "none",
+    "lighting": "neon",
+    "light_color": "#f5d4a1",
+    "env": 3.4,
+    "dof": 0,
+    "bloom": 0.35,
+    "bloom_threshold": 0.35,
+    "vignette": 0,
+    "grain": 0
+  },
+  "shots": [
+    {
+      "duration": 1,
+      "camera": {
+        "yaw": -34,
+        "pitch": 8,
+        "distance": 4.4,
+        "fov": 30
+      },
+      "devices": [
+        {
+          "model": "iphone",
+          "color": "black",
+          "brightness": 0,
+          "rotation": [
+            0,
+            28,
+            -14
+          ]
+        }
+      ]
+    }
+  ]
+}

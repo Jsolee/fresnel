@@ -40,7 +40,7 @@ fn tools() -> Value {
           "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "output": { "type": "string" }, "draft": { "type": "boolean", "default": false } } } },
         { "name": "render_status", "description": "Wait for a render_video job (up to ~45 s per call). Returns the mp4 path and a contact sheet when done, or the progress so far.",
           "inputSchema": { "type": "object", "required": ["job"], "properties": { "job": { "type": "integer" } } } },
-        { "name": "open_in_app", "description": "Open the scene in the Plató Mac app for manual fine-tuning (live preview, timeline, export). The app follows later edits made through this server.",
+        { "name": "open_in_app", "description": "Open the scene in the Fresnel Mac app for manual fine-tuning (live preview, timeline, export). The app follows later edits made through this server.",
           "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop } } }
     ])
 }
@@ -79,7 +79,7 @@ fn output(args: &Value, ext: &str) -> PathBuf {
             }
             p.with_extension(ext)
         }
-        None => scene::workdir("renders").join(format!("plato-{}.{ext}", stamp())),
+        None => scene::workdir("renders").join(format!("fresnel-{}.{ext}", stamp())),
     }
 }
 
@@ -207,14 +207,14 @@ impl Server {
             "open_in_app" => {
                 parse_scene(args)?;
                 open_app()?;
-                Ok(vec![text("Opened in Plató. The app reloads whenever you render or open a new scene.")])
+                Ok(vec![text("Opened in Fresnel. The app reloads whenever you render or open a new scene.")])
             }
             _ => Err(format!("unknown tool {name}")),
         }
     }
 }
 
-/// Launch the editor on ~/Movies/Plato/current.json unless it is already running.
+/// Launch the editor on ~/Movies/Fresnel/current.json unless it is already running.
 pub fn open_app() -> Result<(), String> {
     let pidf = scene::workdir("").join(".gui.pid");
     if let Some(pid) = std::fs::read_to_string(&pidf).ok().and_then(|s| s.trim().parse::<i32>().ok()) {
@@ -223,7 +223,7 @@ pub fn open_app() -> Result<(), String> {
         }
     }
     let file = scene::workdir("").join("current.json");
-    for app in ["/Applications/Plató.app", &format!("{}/Applications/Plató.app", scene::home().display())] {
+    for app in ["/Applications/Fresnel.app", &format!("{}/Applications/Fresnel.app", scene::home().display())] {
         if std::path::Path::new(app).exists() {
             std::process::Command::new("open").arg("-a").arg(app).arg("--args").arg(&file).status().map_err(|e| e.to_string())?;
             return Ok(());
@@ -260,8 +260,8 @@ pub fn serve() {
             "initialize" => json!({
                 "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2025-06-18"),
                 "capabilities": { "tools": {} },
-                "serverInfo": { "name": "plato", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": "Plató renders premium 3D device mockups and promo videos of live apps. Call `guide` first, capture the app with `capture_url`/`record_url`, adapt a template from `list_templates`, preview with `render_image`, then `render_video`."
+                "serverInfo": { "name": "fresnel", "version": env!("CARGO_PKG_VERSION") },
+                "instructions": "Fresnel renders premium 3D device mockups and promo videos of live apps. Call `guide` first, capture the app with `capture_url`/`record_url`, adapt a template from `list_templates`, preview with `render_image`, then `render_video`."
             }),
             "ping" => json!({}),
             "tools/list" => json!({ "tools": tools() }),
