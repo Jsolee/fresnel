@@ -7,10 +7,11 @@ Your app, under studio light. **[fresnel.jsolee.workers.dev](https://fresnel.jso
 
 Fresnel puts real screenshots and recordings of your live app into 3D devices, lights them like a product and renders stills and videos for Instagram, the App Store or a launch. It ships an MCP server, so Claude can capture your app, film it in use and cut the video for you.
 
-![A phone showing bitllets.cat on a pedestal under a spotlight, rendered by Fresnel](docs/hero.jpg)
+![A phone showing Fresnel's own launch screen under a spotlight, rendered by Fresnel](docs/hero.jpg)
 
 - **Real app, real use, every frame.** Headless Chrome captures phone-sized screens with an iOS status bar, and records real use (scrolls, taps with touch ripples, typing) at a frame-perfect 60 fps: the page runs on a virtual clock that advances exactly one frame per screenshot. iOS Simulator too.
 - **A studio, not a template.** iPhone 17 Pro, Pixel, iPad Pro and MacBook Pro built from signed distance fields, on real 3D sets: a seamless cyclorama, a pedestal, an arch, stepped blocks or orbs.
+- **A background with weight.** A giant Fresnel lens whose facets catch a circling light, drifting aurora fields, stage beams, or the app's logo huge behind the phone, changing from shot to shot.
 - **Cinematic light.** A spot key with falloff and visible haze, colored rim lights, a wash on the wall, and six setups (keynote, studio, spotlight, neon, sunset, daylight), plus a glint: a strip light that sweeps across the glass once per shot. Motion blur, smooth bokeh, color grades that never touch the app's screen.
 - **A camera that knows the moves.** One word per shot: `push`, `pull`, `orbit`, `rise`, `drift`, `dolly-zoom`, `reveal`, `spiral`, on a product-film ease. Shots enter by `dissolve`, `whip`, `zoom`, focus pull, flash or dip, and with a `bpm` every cut lands on the beat. Titles rise word by word out of a blur, like a keynote.
 - **Directed from a chat.** Claude reads the guide, picks a template, checks stills and renders the cut.
@@ -44,7 +45,7 @@ Claude Code:
 claude mcp add --scope user fresnel -- /Applications/Fresnel.app/Contents/MacOS/fresnel mcp
 ```
 
-Then ask: *"Fes un reel d'Instagram de bitllets.cat: grava com es canvia el color de la marca al configurador i acaba amb el logo."*
+Then ask: *"Make a 15-second Apple-style ad for yourapp.com: record the sign-up flow, give it strong backgrounds and end on the logo."*
 
 | Tool | Does |
 |---|---|
@@ -71,8 +72,8 @@ Drop a screenshot or a recording on the preview to put it on screen. Set the bac
 ```bash
 fresnel [scene.json]                                # editor
 fresnel render scene.json out.mp4                   # or out.png --time 2.5
-fresnel capture https://bitllets.cat phone '[]' --full
-fresnel record https://bitllets.cat phone '[{"scroll":1200,"duration":2500}]' --setup '[...]'
+fresnel capture https://yourapp.com phone '[]' --full
+fresnel record https://yourapp.com phone '[{"scroll":1200,"duration":2500}]' --setup '[...]'
 fresnel mcp                                         # MCP server on stdio
 ```
 

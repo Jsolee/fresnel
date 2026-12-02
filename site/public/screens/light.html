@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=402">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=block">
+<link rel="stylesheet" href="base.css">
+<style>
+  main { padding: 28px 28px 0; display: grid; gap: 18px; }
+  .k { font-size: 14px; }
+  h1 { font-weight: 330; font-stretch: 125%; font-size: 40px; line-height: 1; letter-spacing: -0.01em; }
+  .pad { position: relative; margin-top: 8px; aspect-ratio: 16 / 10; border-radius: 12px; background: #141210; box-shadow: inset 0 0 0 1px #312e2b; }
+  .pad::before, .pad::after { content: ""; position: absolute; background: #252220; }
+  .pad::before { left: 50%; top: 0; bottom: 0; width: 1px; }
+  .pad::after { top: 50%; left: 0; right: 0; height: 1px; }
+  .dot { position: absolute; left: 28%; top: 24%; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: #f5d4a1; box-shadow: 0 0 0 8px rgba(245, 212, 161, 0.12); }
+  .row { display: flex; justify-content: space-between; font-size: 14px; }
+  .sl { display: grid; gap: 10px; margin-top: 6px; }
+  .sl div { display: grid; grid-template-columns: 92px 1fr 44px; align-items: center; gap: 12px; font-size: 15px; }
+  .bar { height: 2px; background: #312e2b; position: relative; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #f3f0ea; }
+  .bar i::after { content: ""; position: absolute; right: -1px; top: -8px; width: 3px; height: 18px; border-radius: 2px; background: #f5d4a1; }
+</style></head><body><main>
+  <p class="k ash">Shot 1 · light</p>
+  <h1>Key light</h1>
+  <div class="pad"><span class="dot"></span></div>
+  <p class="row mono ash"><span>x −0.54</span><span>y 1.00</span><span>z 0.80</span></p>
+  <div class="sl">
+    <div><span>Intensity</span><span class="bar"><i style="width:72%"></i></span><span class="mono ash">1.10</span></div>
+    <div><span>Glint</span><span class="bar"><i style="width:60%"></i></span><span class="mono ash">1.20</span></div>
+    <div><span>Haze</span><span class="bar"><i style="width:14%"></i></span><span class="mono ash">0.14</span></div>
+    <div><span>Rim</span><span class="bar"><i style="width:84%"></i></span><span class="mono ash">2.00</span></div>
+  </div>
+  <p class="row ash" style="margin-top:8px"><span>keynote</span><span class="t">3200 K</span></p>
+</main></body></html>

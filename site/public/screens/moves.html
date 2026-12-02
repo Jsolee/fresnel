@@ -1,0 +1,38 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=402">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=block">
+<link rel="stylesheet" href="base.css">
+<style>
+  main { padding: 28px 28px 0; display: grid; gap: 18px; }
+  .k { font-size: 14px; }
+  h1 { font-weight: 330; font-stretch: 125%; font-size: 40px; line-height: 1; letter-spacing: -0.01em; }
+  ul { list-style: none; padding: 0; margin-top: 10px; }
+  li { display: flex; align-items: center; gap: 16px; padding: 13px 0; font-size: 25px; font-stretch: 118%; color: #a8a49e; transition: color .3s; }
+  li::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #312e2b; transition: background-color .3s; }
+  li.on { color: #f3f0ea; }
+  li.on::before { background: #f5d4a1; }
+  li small { margin-left: auto; font-size: 13px; font-stretch: 100%; color: #a8a49e; }
+  pre { margin-top: 6px; padding: 16px 18px; border-radius: 12px; background: #141210; font: 14px/1.7 ui-monospace, "SF Mono", Menlo, monospace; color: #a8a49e; }
+  pre b { font-weight: 400; color: #f5d4a1; }
+</style></head><body><main>
+  <p class="k ash">Shot 1 · camera</p>
+  <h1>Moves</h1>
+  <ul>
+    <li data-m="push">Push<small>dolly in</small></li>
+    <li data-m="orbit">Orbit<small>32° arc</small></li>
+    <li data-m="rise">Rise<small>crane up</small></li>
+    <li data-m="dolly-zoom">Dolly zoom<small>vertigo</small></li>
+    <li data-m="reveal" class="on">Reveal<small>from behind</small></li>
+    <li data-m="spiral">Spiral<small>all at once</small></li>
+  </ul>
+  <pre>"camera": {
+  "move": "<b>reveal</b>",
+  "ease": "cine"
+}</pre>
+</main>
+<script>
+  const b = document.querySelector('pre b');
+  document.querySelectorAll('li').forEach((li) => li.addEventListener('click', () => {
+    document.querySelectorAll('li').forEach((x) => x.classList.toggle('on', x === li));
+    b.textContent = li.dataset.m;
+  }));
+</script></body></html>

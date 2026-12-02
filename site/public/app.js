@@ -35,10 +35,11 @@
   new IntersectionObserver(([e]) => { heroGone = !e.isIntersecting; navState(); }, { rootMargin: "-68px 0px 0px 0px" }).observe(turn);
 
   // ---------------------------------------------------------------- hero
-  // 72 frames of one shot (Fresnel, 3000 × 1250, cropped to the middle 68 %): the phone turns from its back,
-  // holds under a glint, then the camera pushes into the screen. The scroll scrubs it.
+  // 120 frames of one shot (Fresnel, 3000 × 1250, cropped to the middle 68 %): the phone turns from its back,
+  // holds under a glint, then the camera pushes into the screen. The scroll scrubs it with a little inertia,
+  // and neighbouring frames crossfade, so the turn reads as continuous motion rather than steps.
   {
-    const N = 72, HOLD = 40;
+    const N = 120, HOLD = 67;
     const FW = 3000, FH = 1250, CX0 = 480; // full frame and the crop's left edge, in image pixels
     const canvas = $(".turn-canvas");
     const ctx = canvas.getContext("2d");
@@ -47,6 +48,7 @@
     const hud = $$(".hud li");
     const svg = $(".hud-lines");
     const frames = new Array(N);
+    let shown = 0, last = 0, running = false;
 
     const progress = () => {
       if (reduce) return 0;
@@ -67,18 +69,26 @@
       return { s, cx: W / 2, cy: (FH * s / 2) * (1 - lift) + (H / 2) * lift };
     }
 
-    function draw() {
-      const p = progress();
+    function draw(p) {
       const dpr = Math.min(devicePixelRatio || 1, 2);
       const W = canvas.width, H = canvas.height;
-      const want = reduce ? HOLD : Math.round(p * (N - 1));
-      const i = nearest(want);
-      if (i < 0) return;
+      const f = reduce ? HOLD : p * (N - 1);
+      const i0 = Math.floor(f), mix = f - i0;
+      const a = nearest(i0);
+      if (a < 0) return;
+      const b = mix > 0.01 && frames[i0 + 1] && a === i0 ? i0 + 1 : -1;
       const { s, cx, cy } = place(p, W, H);
+      const x = cx - FW * s / 2 + CX0 * s, y = cy - FH * s / 2;
+      ctx.globalAlpha = 1;
       ctx.fillStyle = "#0b0a08";
       ctx.fillRect(0, 0, W, H);
-      ctx.drawImage(frames[i], cx - FW * s / 2 + CX0 * s, cy - FH * s / 2, frames[i].naturalWidth * s, FH * s);
-      meter.textContent = String(i).padStart(3, "0");
+      ctx.drawImage(frames[a], x, y, frames[a].naturalWidth * s, FH * s);
+      if (b > 0) {
+        ctx.globalAlpha = mix;
+        ctx.drawImage(frames[b], x, y, frames[b].naturalWidth * s, FH * s);
+        ctx.globalAlpha = 1;
+      }
+      meter.textContent = String(Math.round(f)).padStart(3, "0");
       if (overScreen !== p > 0.8) { overScreen = p > 0.8; navState(); }
 
       const fade = smooth(0.03, 0.15, p);
@@ -90,33 +100,44 @@
       const wide = W / dpr >= 760 && !reduce;
       let lines = "";
       hud.forEach((li, k) => {
-        const a = wide ? smooth(0.42 + k * 0.025, 0.47 + k * 0.025, p) * (1 - smooth(0.58, 0.63, p)) : 0;
-        li.style.opacity = a.toFixed(3);
-        if (a <= 0) return;
+        const o = wide ? smooth(0.42 + k * 0.025, 0.47 + k * 0.025, p) * (1 - smooth(0.58, 0.63, p)) : 0;
+        li.style.opacity = o.toFixed(3);
+        if (o <= 0) return;
         const [ax, ay] = li.dataset.a.split(",").map(Number);
-        const x = (cx + (ax - 0.5) * FW * s) / dpr, y = (cy + (ay - 0.5) * FH * s) / dpr;
+        const px = (cx + (ax - 0.5) * FW * s) / dpr, py = (cy + (ay - 0.5) * FH * s) / dpr;
         const left = li.dataset.side === "left";
-        const lx = x + (left ? -1 : 1) * (W / dpr > 1200 ? 150 : 96);
-        const ly = y + Number(li.dataset.dy || 0);
+        const lx = px + (left ? -1 : 1) * (W / dpr > 1200 ? 150 : 96);
+        const ly = py + Number(li.dataset.dy || 0);
         const w = li.offsetWidth, h = li.offsetHeight;
         li.style.transform = `translate(${(left ? lx - w - 10 : lx + 10).toFixed(1)}px, ${(ly - h / 2).toFixed(1)}px)`;
-        lines += `<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}" opacity="${a.toFixed(3)}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" opacity="${a.toFixed(3)}"/>`;
+        lines += `<line x1="${px.toFixed(1)}" y1="${py.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}" opacity="${o.toFixed(3)}"/><circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3" opacity="${o.toFixed(3)}"/>`;
       });
       svg.innerHTML = lines;
     }
 
+    // ease the drawn progress toward the scroll position: wheel ticks and flicks become one glide
+    function step(t) {
+      const dt = Math.min(0.05, (t - (last || t)) / 1000);
+      last = t;
+      const target = progress();
+      shown = reduce ? target : shown + (target - shown) * (1 - Math.exp(-dt * 10));
+      if (Math.abs(target - shown) < 0.0004) shown = target;
+      draw(shown);
+      if (shown !== target) requestAnimationFrame(step);
+      else { running = false; last = 0; }
+    }
+    const kick = () => { if (running) return; running = true; requestAnimationFrame(step); };
+    addEventListener("scroll", kick, { passive: true });
     const size = () => {
       const dpr = Math.min(devicePixelRatio || 1, 2);
       canvas.width = Math.round(canvas.clientWidth * dpr);
       canvas.height = Math.round(canvas.clientHeight * dpr);
     };
-    let ticking = false;
-    const kick = () => { if (ticking) return; ticking = true; requestAnimationFrame(() => { ticking = false; draw(); }); };
-    addEventListener("scroll", kick, { passive: true });
-    new ResizeObserver(() => { size(); kick(); }).observe(canvas);
+    new ResizeObserver(() => { size(); draw(shown); }).observe(canvas);
 
-    // first frame, the hold, then the rest
-    const order = [0, HOLD, ...Array.from({ length: N }, (_, k) => k).filter((k) => k !== 0 && k !== HOLD)];
+    // first frame, the hold, then every fourth, then the rest, so coarse scrubbing works early
+    const all = Array.from({ length: N }, (_, k) => k);
+    const order = [...new Set([0, HOLD, ...all.filter((k) => k % 4 === 0), ...all])];
     let next = 0;
     const load = () => {
       if (next >= order.length) return;
@@ -125,14 +146,15 @@
       img.decoding = "async";
       img.onload = () => {
         frames[k] = img;
-        if (!turn.classList.contains("live") && (k === 0 || reduce)) { turn.classList.add("live"); }
-        kick();
+        if (!turn.classList.contains("live") && (k === 0 || reduce)) turn.classList.add("live");
+        draw(shown);
         load();
       };
       img.onerror = load;
-      img.src = `/media/turn/${String(k).padStart(3, "0")}.jpg`;
+      img.src = `/media/turn/${String(k).padStart(3, "0")}.jpg?v=2`;
     };
-    for (let k = 0; k < 4; k++) load();
+    shown = progress();
+    for (let k = 0; k < 6; k++) load();
   }
 
   // ---------------------------------------------------------------- relight
@@ -261,7 +283,7 @@
             if (reduce) { cur.x = tgt.x = 0.55; cur.y = tgt.y = 0.4; }
             requestAnimationFrame((t0) => { last = t0; frame(t0); stage.classList.add("live"); });
           };
-          img.src = `/media/relight/${n}.jpg`;
+          img.src = `/media/relight/${n}.jpg?v=2`;
         }
       };
       new IntersectionObserver(([e]) => { if (e.isIntersecting) start(); }, { rootMargin: "600px 0px" }).observe(stage);
@@ -356,7 +378,7 @@
       set = b.dataset.set;
       radios.forEach((r) => { r.setAttribute("aria-checked", String(r === b)); r.tabIndex = r === b ? 0 : -1; });
       if (focus) b.focus();
-      const url = `/media/set_${set}.jpg`;
+      const url = `/media/set_${set}.jpg?v=2`;
       back.src = url;
       try { await back.decode(); } catch (_) {}
       if (back.getAttribute("src") !== url) return;
@@ -380,7 +402,7 @@
     });
     new IntersectionObserver(([e], o) => {
       if (!e.isIntersecting) return;
-      Object.keys(SETS).forEach((k) => { if (k !== "plinth") new Image().src = `/media/set_${k}.jpg`; });
+      Object.keys(SETS).forEach((k) => { if (k !== "plinth") new Image().src = `/media/set_${k}.jpg?v=2`; });
       o.disconnect();
     }, { rootMargin: "400px" }).observe(frameEl);
     onLang.push(describe);
@@ -398,8 +420,8 @@
       const v = Number(ring.value);
       const i = Math.min(Math.floor(v), 3);
       const f = v - i;
-      const a = `/media/aperture/${i}.jpg`;
-      const b = `/media/aperture/${i + 1}.jpg`;
+      const a = `/media/aperture/${i}.jpg?v=2`;
+      const b = `/media/aperture/${i + 1}.jpg?v=2`;
       if (apA.getAttribute("src") !== a) apA.src = a;
       if (apB.getAttribute("src") !== b) apB.src = b;
       apB.style.opacity = f.toFixed(3);
@@ -412,7 +434,7 @@
     ring.addEventListener("input", aperture);
     new IntersectionObserver(([e], o) => {
       if (!e.isIntersecting) return;
-      STOPS.forEach((_, k) => { new Image().src = `/media/aperture/${k}.jpg`; });
+      STOPS.forEach((_, k) => { new Image().src = `/media/aperture/${k}.jpg?v=2`; });
       o.disconnect();
     }, { rootMargin: "400px" }).observe(ring);
     onLang.push(aperture);

@@ -365,17 +365,29 @@ impl App {
                 sc.background.colors = vec![c.clone(), c];
             }
             let bg = &mut sc.background;
+            let lights = matches!(bg.kind.as_str(), "aurora" | "rings" | "beams");
+            if lights && bg.colors.len() < 4 {
+                // the lights of the animated backdrops start from Fresnel's own tungsten
+                let defaults = ["#0b0a08", "#f5d4a1", "#ff9a52", "#3a2a1c"];
+                bg.colors.extend(defaults[bg.colors.len()..].iter().map(|c| c.to_string()));
+            }
             ui.horizontal(|ui| {
                 ui.label("Colors");
-                color_hex(ui, &mut bg.colors[0]);
-                color_hex(ui, &mut bg.colors[1]);
+                let n = if lights { bg.colors.len().min(4) } else { 2 };
+                for c in bg.colors.iter_mut().take(n) {
+                    color_hex(ui, c);
+                }
                 egui::ComboBox::from_id_salt("bgkind").selected_text(bg.kind.clone()).width(80.0).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut bg.kind, "linear".into(), "linear");
-                    ui.selectable_value(&mut bg.kind, "radial".into(), "radial");
+                    for k in ["linear", "radial", "aurora", "rings", "beams"] {
+                        ui.selectable_value(&mut bg.kind, k.into(), k);
+                    }
                 });
             });
             if bg.kind == "linear" {
                 ui.add(egui::Slider::new(&mut bg.angle, 0.0..=360.0).text("angle"));
+            }
+            if lights {
+                ui.add(egui::Slider::new(&mut bg.motion, 0.0..=3.0).text("motion"));
             }
             ui.horizontal(|ui| {
                 let mut on = bg.glow.is_some();

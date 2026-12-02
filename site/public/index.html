@@ -15,8 +15,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
-  <link rel="preload" as="image" href="/media/turn/000.jpg" fetchpriority="high">
-  <link rel="stylesheet" href="/styles.css?v=23">
+  <link rel="preload" as="image" href="/media/turn/000.jpg?v=2" fetchpriority="high">
+  <link rel="stylesheet" href="/styles.css?v=31">
 </head>
 <body>
   <a class="skip" href="#main" data-ca="Salta al contingut">Skip to content</a>
@@ -41,13 +41,13 @@
     <!-- One object that turns with the scroll: 72 frames rendered by Fresnel, HUD labels anchored with lines -->
     <section class="turn" id="top" aria-labelledby="hero-title">
       <div class="turn-stage">
-        <img class="turn-still" src="/media/turn/000.jpg" alt="" width="2160" height="900" fetchpriority="high">
+        <img class="turn-still" src="/media/turn/000.jpg?v=2" alt="" width="2160" height="900" fetchpriority="high">
         <canvas class="turn-canvas" aria-hidden="true"></canvas>
         <svg class="hud-lines" aria-hidden="true"></svg>
         <ul class="hud" aria-hidden="true">
           <li data-a="0.428,0.40" data-side="left"><span data-ca="Contrallum">Rim light</span> <em>keynote</em></li>
           <li data-a="0.556,0.24" data-side="right"><span data-ca="Reflex">Glint</span> <em data-ca="una tira de llum, una passada">one strip light, one pass</em></li>
-          <li data-a="0.50,0.50" data-side="left" data-dy="-40"><span data-ca="Pantalla">Screen</span> <em data-ca="bitllets.cat en directe">bitllets.cat, live</em></li>
+          <li data-a="0.50,0.50" data-side="left" data-dy="-40"><span data-ca="Pantalla">Screen</span> <em data-ca="capturada per Fresnel">captured by Fresnel</em></li>
           <li data-a="0.573,0.66" data-side="right"><span data-ca="Marc">Frame</span> <em data-ca="titani negre espacial">space black titanium</em></li>
         </ul>
         <div class="turn-copy">
@@ -58,7 +58,7 @@
             <a class="link" href="#film" data-ca="Mira la pel·lícula">Watch the film</a>
           </div>
         </div>
-        <p class="meter" aria-hidden="true"><span data-ca="fotograma">frame</span> <b class="meter-n">000</b> / 071</p>
+        <p class="meter" aria-hidden="true"><span data-ca="fotograma">frame</span> <b class="meter-n">000</b> / 119</p>
       </div>
     </section>
 
@@ -66,18 +66,18 @@
       <div class="wrap film-grid">
         <div class="film-text">
           <h2 id="film-title" data-ca="Un xat, una pel·lícula">One chat, one film</h2>
-          <p data-ca="Claude va capturar bitllets.cat, en va gravar el configurador a 60 fps, va adaptar la plantilla keynote i va muntar 16 segons a 96 bpm. Renderitzat en uns 90 segons en un Apple M4.">Claude captured bitllets.cat, recorded its configurator at 60 fps, adapted the keynote template and cut 16 seconds to 96 bpm. Rendered in about 90 seconds on an Apple M4.</p>
-          <p class="prompt" data-ca="Fes un anunci de 15 segons de bitllets.cat amb l’estil d’una pel·lícula d’Apple. Ensenya el configurador de marca en ús i acaba amb el logo.">Make a 15-second ad for <span translate="no">bitllets.cat</span> in the style of an Apple film. Show the brand configurator in use and end on the logo.</p>
+          <p data-ca="Claude va capturar les pantalles de Fresnel, en va gravar els controls en ús a 60 fps, va adaptar la plantilla keynote i va muntar 16 segons a 96 bpm davant d’una lent, una aurora i feixos de llum. Tot renderitzat amb Fresnel en un Apple M4.">Claude captured Fresnel’s own screens, recorded its controls in use at 60 fps, adapted the keynote template and cut 16 seconds to 96 bpm, in front of a lens, an aurora and stage beams. All of it rendered by Fresnel on an Apple M4.</p>
+          <p class="prompt" data-ca="Fes un anunci de 15 segons de Fresnel amb l’estil d’una pel·lícula d’Apple. Ensenya els controls en ús, posa-hi fons amb força i acaba amb el logotip.">Make a 15-second ad for Fresnel in the style of an Apple film. Show the controls in use, give it strong backgrounds and end on the wordmark.</p>
           <ol class="edl" aria-label="Edit decision list">
-            <li data-t="0"><time>00:00.00</time><code>reveal</code><span data-ca="Gira des de darrere fins a la pantalla, amb un reflex">Turns from its back to the screen, with a glint</span></li>
-            <li data-t="2.5"><time>00:02.50</time><code>whip</code><span data-ca="El configurador en ús, gravat a 60 fps">The configurator in use, recorded at 60 fps</span></li>
-            <li data-t="6.25"><time>00:06.25</time><code>dissolve</code><span data-ca="Dos mòbils en profunditat, en òrbita">Two phones in depth, orbiting</span></li>
-            <li data-t="9.375"><time>00:09.38</time><code>zoom</code><span data-ca="Espiral mentre la pàgina es desplaça">Spiral while the page scrolls</span></li>
-            <li data-t="12.5"><time>00:12.50</time><code>dissolve</code><span data-ca="Targeta final a la pantalla del logo">End card on the logo screen</span></li>
+            <li data-t="0"><time>00:00.00</time><code>reveal</code><span data-ca="Gira des de darrere fins a la pantalla, davant d’una lent il·luminada">Turns from its back to the screen, in front of a lit lens</span></li>
+            <li data-t="2.5"><time>00:02.50</time><code>whip</code><span data-ca="Els moviments de càmera, triats a la pantalla a 60 fps">Camera moves picked on screen, recorded at 60 fps</span></li>
+            <li data-t="6.25"><time>00:06.25</time><code>dissolve</code><span data-ca="Dos mòbils sota feixos de llum, en òrbita">Two phones under stage beams, orbiting</span></li>
+            <li data-t="9.375"><time>00:09.38</time><code>zoom</code><span data-ca="Espiral davant de la lent">Spiral in front of the lens</span></li>
+            <li data-t="12.5"><time>00:12.50</time><code>dissolve</code><span data-ca="Targeta final sobre el logotip">End card over the wordmark</span></li>
           </ol>
         </div>
         <div class="film-player">
-          <video class="film-video" src="/media/film.mp4" poster="/media/film-poster.jpg" muted loop playsinline preload="metadata" aria-label="A 16-second product film of bitllets.cat rendered by Fresnel"></video>
+          <video class="film-video" src="/media/film.mp4?v=2" poster="/media/film-poster.jpg?v=2" muted loop playsinline preload="metadata" aria-label="A 16-second product film of Fresnel, rendered by Fresnel"></video>
           <button class="btn btn-ghost pause" type="button" aria-pressed="false" data-ca="Atura" data-ca-alt="Reprèn" data-en-alt="Play">Pause</button>
         </div>
       </div>
@@ -90,12 +90,12 @@
         <button class="btn btn-ghost pause" type="button" aria-pressed="false" data-ca="Atura" data-ca-alt="Reprèn" data-en-alt="Play">Pause</button>
       </div>
       <div class="strip" tabindex="0" role="region" aria-label="Camera moves">
-        <figure class="move"><video src="/media/moves/reveal.mp4" poster="/media/moves/reveal.jpg" muted loop playsinline preload="none" aria-label="Camera swinging round from behind a phone to its screen"></video><figcaption><code>"move": "reveal"</code><span data-ca="Gira des de darrere fins a la pantalla">Swings round from behind to the screen</span></figcaption></figure>
-        <figure class="move"><video src="/media/moves/orbit.mp4" poster="/media/moves/orbit.jpg" muted loop playsinline preload="none" aria-label="Camera orbiting a phone on a pedestal"></video><figcaption><code>"move": "orbit"</code><span data-ca="Un arc al voltant del subjecte">An arc around the subject</span></figcaption></figure>
-        <figure class="move"><video src="/media/moves/dolly-zoom.mp4" poster="/media/moves/dolly-zoom.jpg" muted loop playsinline preload="none" aria-label="Dolly zoom: the phone keeps its size while the neon arch behind it stretches"></video><figcaption><code>"move": "dolly-zoom"</code><span data-ca="El mòbil no canvia, el plató s’estira">The phone holds, the set stretches</span></figcaption></figure>
-        <figure class="move"><video src="/media/moves/whip.mp4" poster="/media/moves/whip.jpg" muted loop playsinline preload="none" aria-label="Whip pan from one phone to another"></video><figcaption><code>"transition": "whip"</code><span data-ca="Un escombrat a través del tall">A pan smeared across the cut</span></figcaption></figure>
-        <figure class="move"><video src="/media/moves/push.mp4" poster="/media/moves/push.jpg" muted loop playsinline preload="none" aria-label="Camera pushing in on a silver phone in a white studio"></video><figcaption><code>"move": "push"</code><span data-ca="Travelling cap endavant">Dolly in</span></figcaption></figure>
-        <figure class="move"><video src="/media/moves/spiral.mp4" poster="/media/moves/spiral.jpg" muted loop playsinline preload="none" aria-label="Camera spiralling around a floating phone among orange spheres"></video><figcaption><code>"move": "spiral"</code><span data-ca="Òrbita, apropament i grua alhora">Orbit, push and rise at once</span></figcaption></figure>
+        <figure class="move"><video src="/media/moves/reveal.mp4?v=2" poster="/media/moves/reveal.jpg?v=2" muted loop playsinline preload="none" aria-label="Camera swinging round from behind a phone to its screen, in front of a lit lens"></video><figcaption><code>"move": "reveal"</code><span data-ca="Gira des de darrere fins a la pantalla">Swings round from behind to the screen</span></figcaption></figure>
+        <figure class="move"><video src="/media/moves/orbit.mp4?v=2" poster="/media/moves/orbit.jpg?v=2" muted loop playsinline preload="none" aria-label="Camera orbiting a phone on a pedestal"></video><figcaption><code>"move": "orbit"</code><span data-ca="Un arc al voltant del subjecte">An arc around the subject</span></figcaption></figure>
+        <figure class="move"><video src="/media/moves/dolly-zoom.mp4?v=2" poster="/media/moves/dolly-zoom.jpg?v=2" muted loop playsinline preload="none" aria-label="Dolly zoom: the phone keeps its size while the neon arch behind it stretches"></video><figcaption><code>"move": "dolly-zoom"</code><span data-ca="El mòbil no canvia, el plató s’estira">The phone holds, the set stretches</span></figcaption></figure>
+        <figure class="move"><video src="/media/moves/whip.mp4?v=2" poster="/media/moves/whip.jpg?v=2" muted loop playsinline preload="none" aria-label="Whip pan from one phone to another"></video><figcaption><code>"transition": "whip"</code><span data-ca="Un escombrat a través del tall">A pan smeared across the cut</span></figcaption></figure>
+        <figure class="move"><video src="/media/moves/push.mp4?v=2" poster="/media/moves/push.jpg?v=2" muted loop playsinline preload="none" aria-label="Camera pushing in on a phone under stage beams"></video><figcaption><code>"move": "push"</code><span data-ca="Travelling cap endavant">Dolly in</span></figcaption></figure>
+        <figure class="move"><video src="/media/moves/spiral.mp4?v=2" poster="/media/moves/spiral.jpg?v=2" muted loop playsinline preload="none" aria-label="Camera spiralling around a floating phone in front of drifting warm light"></video><figcaption><code>"move": "spiral"</code><span data-ca="Òrbita, apropament i grua alhora">Orbit, push and rise at once</span></figcaption></figure>
       </div>
     </section>
 
@@ -106,7 +106,7 @@
           <p data-ca="Nou renders del mateix pla, amb el focus en una graella de 3&nbsp;×&nbsp;3. Mou el punter i la llum es barreja entre ells, en llum lineal.">Nine renders of one shot with the key on a 3&nbsp;×&nbsp;3 grid. Move the pointer and they blend in linear light.</p>
         </div>
         <div class="relight-stage">
-        <img class="relight-still" src="/media/relight/4.jpg" alt="" width="1600" height="1000" loading="lazy">
+        <img class="relight-still" src="/media/relight/4.jpg?v=2" alt="" width="1600" height="1000" loading="lazy">
         <canvas class="relight-canvas" aria-hidden="true"></canvas>
         <div class="instrument">
           <p class="instrument-label" id="pad-label" data-ca="Focus principal">Key light</p>
@@ -120,7 +120,7 @@
       </div>
       <div class="wrap sets-grid">
         <div class="set-frame">
-          <img class="set-image" src="/media/set_plinth.jpg" alt="" width="1200" height="1200" loading="lazy">
+          <img class="set-image" src="/media/set_plinth.jpg?v=2" alt="" width="1200" height="1200" loading="lazy">
         </div>
         <div class="sets-text">
           <h3 id="sets-title" data-ca="Cada plató porta la seva llum">Every set brings its light</h3>
@@ -143,8 +143,8 @@
       </div>
       <div class="wrap">
         <div class="lens-frame">
-          <img class="ap ap-a" src="/media/aperture/0.jpg" alt="Two phones on a dark set, both in focus" width="1400" height="900" loading="lazy">
-          <img class="ap ap-b" src="/media/aperture/1.jpg" alt="" width="1400" height="900" loading="lazy">
+          <img class="ap ap-a" src="/media/aperture/0.jpg?v=2" alt="Two phones on a dark set, both in focus" width="1400" height="900" loading="lazy">
+          <img class="ap ap-b" src="/media/aperture/1.jpg?v=2" alt="" width="1400" height="900" loading="lazy">
         </div>
         <div class="ring">
           <label class="sr-only" for="aperture" data-ca="Diafragma">Aperture</label>
@@ -159,7 +159,7 @@
     <section class="section capture" id="capture" aria-labelledby="capture-title">
       <div class="wrap capture-grid">
         <div class="capture-media">
-          <video class="capture-video" src="/media/capture60.mp4" poster="/media/capture60-poster.jpg" muted loop playsinline preload="none" aria-label="Frame-perfect recording of the bitllets.cat configurator: typing a name, then changing colors and type"></video>
+          <video class="capture-video" src="/media/capture60.mp4?v=2" poster="/media/capture60-poster.jpg?v=2" muted loop playsinline preload="none" aria-label="Frame-perfect recording of Fresnel’s camera controls: picking orbit, dolly zoom, spiral and reveal"></video>
           <button class="btn btn-ghost pause" type="button" aria-pressed="false" data-ca="Atura" data-ca-alt="Reprèn" data-en-alt="Play">Pause</button>
         </div>
         <div class="capture-text">
@@ -221,6 +221,6 @@ claude mcp add --scope user fresnel -- \
     </div>
   </footer>
 
-  <script src="/app.js?v=22" defer></script>
+  <script src="/app.js?v=31" defer></script>
 </body>
 </html>

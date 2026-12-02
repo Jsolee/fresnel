@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 pub const GUIDE: &str = include_str!("../GUIDE.md");
 
 pub const TEMPLATES: [(&str, &str, &str); 7] = [
-    ("keynote", "Apple-style product ad, ~16 s at 96 bpm: reveal from behind with a glint, whip to the app in use (record_url), dissolve to two phones, zoom to a scrolling page, end card on the logo screen. Black stage, words titles. 9:16.", include_str!("../templates/keynote.json")),
+    ("keynote", "Apple-style product ad, ~16 s at 96 bpm: reveal from behind in front of a lit lens, whip to the app in use (record_url) over an aurora, dissolve to two phones under stage beams, zoom to a spiral, end card over the logo. Black stage, strong backgrounds, words titles. 9:16.", include_str!("../templates/keynote.json")),
     ("hero_orbit", "Single phone, dark studio, slow orbit + push-in, mirror floor, headline. 9:16.", include_str!("../templates/hero_orbit.json")),
     ("scroll_reveal", "Phone facing camera playing a scrolling screen recording (record_url) while captions change. 9:16.", include_str!("../templates/scroll_reveal.json")),
     ("duo_tilt", "Two phones crossing in depth with different screens. 4:5 feed post.", include_str!("../templates/duo_tilt.json")),

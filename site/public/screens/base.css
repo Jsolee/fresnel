@@ -1,0 +1,7 @@
+/* Fresnel brand screens for device mockups: 402 × 820 CSS px (iPhone 17 Pro under the status bar). */
+* { box-sizing: border-box; margin: 0; }
+html, body { background: #0b0a08; color: #f3f0ea; }
+body { width: 402px; height: 820px; overflow: hidden; font: 400 17px/1.5 "Archivo", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.ash { color: #a8a49e; }
+.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.t { color: #f5d4a1; }

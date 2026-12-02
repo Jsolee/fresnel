@@ -17,7 +17,7 @@ struct G {
   cam_fwd: vec4<f32>,     // w: device count
   res: vec4<f32>,         // render w, h, output w, h
   bg_a: vec4<f32>,        // w: gradient angle (rad)
-  bg_b: vec4<f32>,        // w: kind 0 linear 1 radial 2 image
+  bg_b: vec4<f32>,        // w: kind 0 linear 1 radial 2 aurora 3 rings 4 beams
   glow: vec4<f32>,        // w: strength
   glow_p: vec4<f32>,      // x, y, size
   light: vec4<f32>,       // key dir
@@ -43,6 +43,9 @@ struct G {
   fx: vec4<f32>,          // jitter px, accumulation scale, dof taps
   trans: vec4<f32>,       // transition blur px, flash, dip, screen protection
   sweep: vec4<f32>,       // glint strip light direction, w: intensity
+  bg_c: vec4<f32>,        // third background color, w: motion speed
+  bg_d: vec4<f32>,        // fourth background color, w: image opacity
+  bg_e: vec4<f32>,        // image position xy, size (frame widths), w: 0 none 1 cover 2 contain
   devs: array<Dev, 4>,
 };
 
@@ -557,26 +560,95 @@ fn shade_set(p: vec3<f32>, rd: vec3<f32>, id: i32, t: f32, j: f32) -> vec3<f32> 
   return col;
 }
 
+// Drifting fields of light in the second to fourth colors over the first (Apple-style wallpaper).
+fn bg_aurora(p: vec2<f32>, t: f32) -> vec3<f32> {
+  let k = t * 0.22 * g.bg_c.w;
+  let a = vec2<f32>(0.30 * sin(k * 1.1 + 0.4), -0.20 + 0.20 * cos(k * 0.9));
+  let b = vec2<f32>(-0.34 * cos(k * 0.8 + 1.7), 0.16 * sin(k * 1.3 + 0.6));
+  let c = vec2<f32>(0.24 * sin(k * 0.7 + 2.9), 0.30 + 0.12 * cos(k * 1.2 + 2.0));
+  var col = g.bg_a.rgb;
+  col += g.bg_b.rgb * exp(-dot(p - a, p - a) / 0.10);
+  col += g.bg_c.rgb * exp(-dot(p - b, p - b) / 0.13);
+  col += g.bg_d.rgb * exp(-dot(p - c, p - c) / 0.08);
+  return col;
+}
+
+// A giant Fresnel lens behind the subject: concentric facets catching a light that circles slowly.
+fn bg_rings(p: vec2<f32>, t: f32) -> vec3<f32> {
+  let r = length(p);
+  let period = 0.052;
+  let f = fract(r / period);
+  let ang = atan2(p.y, p.x);
+  let face = 0.5 + 0.5 * cos(ang - (2.2 + t * 0.3 * g.bg_c.w));
+  let lit = pow(face, 2.0);
+  let edge = smoothstep(0.86, 0.995, f) * (1.0 - smoothstep(0.995, 1.0, f));
+  let fall = exp(-r * 1.4);
+  var col = g.bg_a.rgb;
+  col += g.bg_b.rgb * (f * f * 0.55 + edge * 1.8) * lit * fall;
+  col += g.bg_c.rgb * pow(face, 8.0) * exp(-r * 2.6) * 0.8;
+  col += g.bg_d.rgb * (1.0 - lit) * edge * 0.5 * fall;
+  return col;
+}
+
+// Stage light shafts fanning down from above.
+fn bg_beams(uv: vec2<f32>, aspect: f32, t: f32) -> vec3<f32> {
+  var col = g.bg_a.rgb;
+  let y = uv.y;
+  for (var i = 0; i < 5; i++) {
+    let fi = f32(i);
+    let x0 = (fi - 2.0) * 0.16 + 0.03 * sin(t * 0.25 * g.bg_c.w + fi * 1.9);
+    let spread = (fi - 2.0) * 0.22;
+    let x = (uv.x - 0.5) * aspect - (x0 + spread * y);
+    let w = 0.035 + 0.09 * y;
+    let beam = exp(-x * x / (w * w)) * (1.0 - smoothstep(0.1, 1.05, y)) * (0.6 + 0.4 * sin(fi * 2.3 + 1.0));
+    col += select(g.bg_b.rgb, g.bg_c.rgb, i % 2 == 1) * beam * 0.9;
+  }
+  return col;
+}
+
 fn background(uv: vec2<f32>) -> vec3<f32> {
   let aspect = g.res.x / g.res.y;
   let kind = i32(g.bg_b.w + 0.5);
+  let t = g.cam_pos.w;
+  let p = (uv - g.glow_p.xy) * vec2<f32>(aspect, 1.0);
   var c: vec3<f32>;
   if (kind == 2) {
-    let td = vec2<f32>(textureDimensions(texbg, 0));
-    let ta = td.x / td.y;
-    var b = uv - 0.5;
-    if (ta > aspect) { b.x *= aspect / ta; } else { b.y *= ta / aspect; }
-    c = textureSampleLevel(texbg, samp, b + 0.5, 0.0).rgb;
+    c = bg_aurora(p, t);
+  } else if (kind == 3) {
+    c = bg_rings(p, t);
+  } else if (kind == 4) {
+    c = bg_beams(uv, aspect, t);
   } else if (kind == 1) {
-    let t = clamp(length((uv - vec2<f32>(0.5, 0.45)) * vec2<f32>(aspect, 1.0)) * 1.3, 0.0, 1.0);
-    c = mix(g.bg_a.rgb, g.bg_b.rgb, t * t * (3.0 - 2.0 * t));
+    let r = clamp(length((uv - vec2<f32>(0.5, 0.45)) * vec2<f32>(aspect, 1.0)) * 1.3, 0.0, 1.0);
+    c = mix(g.bg_a.rgb, g.bg_b.rgb, r * r * (3.0 - 2.0 * r));
   } else {
     let dir = vec2<f32>(sin(g.bg_a.w), -cos(g.bg_a.w));
-    let t = clamp(dot(uv - 0.5, dir) / (0.5 * (abs(dir.x) + abs(dir.y))) * 0.5 + 0.5, 0.0, 1.0);
-    c = mix(g.bg_a.rgb, g.bg_b.rgb, t * t * (3.0 - 2.0 * t));
+    let s = clamp(dot(uv - 0.5, dir) / (0.5 * (abs(dir.x) + abs(dir.y))) * 0.5 + 0.5, 0.0, 1.0);
+    c = mix(g.bg_a.rgb, g.bg_b.rgb, s * s * (3.0 - 2.0 * s));
   }
-  let gd = (uv - g.glow_p.xy) * vec2<f32>(aspect, 1.0);
-  c += g.glow.rgb * g.glow.w * exp(-dot(gd, gd) / max(g.glow_p.z * g.glow_p.z, 1e-4));
+  if (kind < 2) {
+    let gd = (uv - g.glow_p.xy) * vec2<f32>(aspect, 1.0);
+    c += g.glow.rgb * g.glow.w * exp(-dot(gd, gd) / max(g.glow_p.z * g.glow_p.z, 1e-4));
+  }
+  // image layer: a photo that covers the frame, or a graphic (a logo, a word) placed behind the devices
+  let fit = i32(g.bg_e.w + 0.5);
+  if (fit > 0) {
+    let td = vec2<f32>(textureDimensions(texbg, 0));
+    let ta = td.x / td.y;
+    var q: vec2<f32>;
+    if (fit == 1) {
+      q = uv - 0.5;
+      if (ta > aspect) { q.x *= aspect / ta; } else { q.y *= ta / aspect; }
+      q += 0.5;
+    } else {
+      let w = g.bg_e.z;
+      q = (uv - g.bg_e.xy) * vec2<f32>(1.0 / w, ta / (w * aspect)) + 0.5;
+    }
+    if (all(q >= vec2<f32>(0.0)) && all(q <= vec2<f32>(1.0))) {
+      let im = textureSampleLevel(texbg, samp, q, 0.0);
+      c = mix(c, im.rgb, im.a * g.bg_d.w);
+    }
+  }
   return c;
 }
 

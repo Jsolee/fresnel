@@ -1,6 +1,6 @@
 {
  "size": "720x900",
- "fps": 30,
+ "fps": 60,
  "quality": 3,
  "background": {
   "colors": [
@@ -38,7 +38,7 @@
     {
      "model": "iphone",
      "color": "black",
-     "screen": "bitllets-cat-1796161712023.png"
+     "screen": "fresnel-hero.png"
     }
    ]
   }

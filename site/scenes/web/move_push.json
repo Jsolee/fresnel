@@ -1,24 +1,27 @@
 {
  "size": "720x900",
- "fps": 30,
+ "fps": 60,
  "quality": 3,
  "background": {
+  "kind": "beams",
   "colors": [
    "#0b0a08",
-   "#0b0a08"
+   "#f5d4a1",
+   "#c98a4a"
   ]
  },
  "effects": {
-  "set": "cyc",
-  "lighting": "daylight",
-  "set_color": "#ece9e3",
-  "grade": "warm",
-  "dof": 4,
-  "bloom": 0.1,
-  "vignette": 0.15,
-  "grain": 0.0,
-  "ground_gap": 0.3,
-  "glint": 0.6
+  "set": "void",
+  "lighting": "keynote",
+  "ground": "none",
+  "dof": 1.5,
+  "bloom": 0.2,
+  "bloom_threshold": 0.7,
+  "vignette": 0.25,
+  "grain": 0.03,
+  "glint": 1.1,
+  "motion_blur": 0.5,
+  "light_color": "#f5d4a1"
  },
  "shots": [
   {
@@ -37,8 +40,8 @@
    "devices": [
     {
      "model": "iphone",
-     "color": "silver",
-     "screen": "bitllets-cat-1796161712023.png"
+     "color": "black",
+     "screen": "fresnel-light.png"
     }
    ]
   }

@@ -36,12 +36,15 @@ Fresnel renders premium 3D device mockups (iPhone 17 Pro, Pixel, iPad Pro, MacBo
 ### background
 | field | default | notes |
 |---|---|---|
-| `colors` | `["#16161a","#060607"]` | one or two hex colors |
-| `kind` | `linear` | `linear` or `radial` (center → edges) |
+| `colors` | `["#16161a","#060607"]` | up to four hex colors: the base first, then the lights of `aurora`, `rings` or `beams` |
+| `kind` | `linear` | `linear` · `radial` (center → edges) · `aurora` (soft fields of the 2nd–4th colors drifting over the base: Apple wallpapers) · `rings` (a giant Fresnel lens behind the devices, its facets catching a light that circles slowly) · `beams` (stage light shafts fanning down from above) |
+| `motion` | 1 | speed of `aurora`, `rings` and `beams` (0 = still) |
 | `angle` | 180 | linear gradient angle, CSS-like (180 = top → bottom) |
 | `glow` | none | hex color of a soft light bloom behind the devices |
 | `glow_pos` / `glow_size` / `glow_strength` | `[0.5,0.42]` / 0.45 / 0.25 | position in frame (0..1), radius, intensity (keep 0.1–0.3) |
-| `image` | none | photo backdrop (cover-fit); combine with `dof` to blur it |
+| `image` | none | photo or graphic behind the devices. A png with transparency is laid over the colors |
+| `image_fit` | `cover` | `cover` fills the frame; `contain` places it at `image_pos` (0..1), `image_size` wide (fraction of the frame width) |
+| `image_opacity` | 1 | e.g. 0.12–0.2 for a giant wordmark behind the phone |
 
 ### effects
 
@@ -142,6 +145,7 @@ Orbits `target`. Units: an iPhone is 1.5 tall and 0.72 wide; a MacBook is 3.1 wi
 - **Length.** 6–15 s. Shots of 2–4 s. Open with the strongest visual in the first second (hook). End with a 2–3 s card: logo + URL + call to action (a shot with `"devices": []`).
 - **Motion.** Always move a little: one `move` per shot (`push`, `orbit`, `drift`), `float` 0.4–1 on phones. `cine` for premium, `glide` for UI-like motion, `expo` for punchy, `spring` for playful. Alternate direction between consecutive shots so cuts feel intentional. Never cut from a still shot to a still shot.
 - **Composition.** One hero device per shot, or two at different depths (z ±0.4) for parallax. A 15–30° yaw reads as 3D; 0° reads as flat. Show the back (yaw 180 → 360 spin) once at most.
+- **A powerful background.** On a black `void` stage, give the shot something to stand in front of: `rings` in the brand's warm or cool accent for a launch, `aurora` with three colors from the app's palette for something lush, `beams` for drama, or the app's logo as a giant `contain` image at opacity 0.15 behind the phone. Change the background between shots (`shot.background`) so each cut feels new; keep `ground: "none"` so no floor line crosses it, and `dof` at 1–3 so it stays readable.
 - **Sets and light.** Pick by mood: `plinth` + `spotlight` on a near-black set for a launch hero; `cyc` + `daylight` on a warm off-white set for an editorial, airy look; `arch` + `neon` for nightlife and entertainment; `orbs` + `sunset` on a peach set for something playful; `blocks` + `studio` for tools and SaaS. Set `background.glow` to tint the wall with the app's accent color.
 - **Between shots.** `dissolve` for calm, `whip` for energy, `zoom` to push into the next idea, `flash` on a beat, `dip` before the end card. With music, set `bpm` and give shots `beats`. Change set and lighting between shots of a reel only when each shot has its own `effects`.
 - **Color.** Build the palette from the app: background close to the app's dark or light base, `glow` in the brand accent at 0.12–0.25, device finish that contrasts (black device on light scenes, silver/white on dark). Dark scene + `reflection` 0.2 + `dof` 5 = premium launch look. Light warm scene + soft `shadow` 0.45 = editorial look.

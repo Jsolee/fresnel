@@ -1,6 +1,6 @@
 {
  "size": "720x900",
- "fps": 30,
+ "fps": 60,
  "quality": 3,
  "background": {
   "colors": [
@@ -20,7 +20,8 @@
   "grain": 0.0,
   "reflection": 0.14,
   "ground_gap": 0.28,
-  "glint": 0.8
+  "glint": 0.8,
+  "light_color": "#f5d4a1"
  },
  "shots": [
   {
@@ -40,7 +41,7 @@
     {
      "model": "iphone",
      "color": "black",
-     "screen": "bitllets-cat-1796161712023.png"
+     "screen": "fresnel-moves.png"
     }
    ]
   }

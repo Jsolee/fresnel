@@ -5,21 +5,20 @@
   "bpm": 96,
   "fade": 0.4,
   "background": {
-    "colors": ["#000000", "#000000"]
+    "kind": "rings",
+    "colors": ["#0b0a08", "#e6e8f0", "#9fb4ff", "#1c1e26"],
+    "glow_pos": [0.5, 0.45]
   },
   "effects": {
     "set": "void",
     "lighting": "keynote",
-    "ground": "floor",
-    "reflection": 0.1,
-    "shadow": 0.0,
-    "ground_gap": 0.5,
-    "dof": 2.5,
-    "bloom": 0.16,
-    "bloom_threshold": 0.75,
-    "vignette": 0.2,
+    "ground": "none",
+    "dof": 1.5,
+    "bloom": 0.2,
+    "bloom_threshold": 0.7,
+    "vignette": 0.25,
     "grain": 0.03,
-    "glint": 1.2,
+    "glint": 1.1,
     "motion_blur": 0.5
   },
   "shots": [
@@ -45,6 +44,11 @@
       "beats": 6,
       "ease": "cine",
       "transition": "whip",
+      "background": {
+        "kind": "aurora",
+        "colors": ["#0b0a08", "#4f5fd6", "#14183a", "#e6e8f0"],
+        "glow_pos": [0.5, 0.5]
+      },
       "camera": {
         "yaw": [-10, -3],
         "pitch": [4, 1],
@@ -63,12 +67,12 @@
       ],
       "overlays": [
         {
-          "text": "Your brand,",
-          "y": 0.11,
           "size": 96,
           "weight": 640,
           "tracking": -0.025,
           "color": "#f5f5f7",
+          "y": 0.1,
+          "text": "Your brand,",
           "anim": "words",
           "start": 0.25
         }
@@ -78,21 +82,22 @@
       "beats": 5,
       "ease": "cine",
       "transition": "dissolve",
+      "background": {
+        "kind": "beams",
+        "colors": ["#0b0a08", "#e6e8f0", "#8890a8"]
+      },
       "effects": {
         "set": "void",
         "lighting": "keynote",
-        "ground": "floor",
-        "reflection": 0.1,
-        "shadow": 0.0,
-        "ground_gap": 0.5,
-        "dof": 6,
-        "focus": 5.0,
-        "bloom": 0.16,
-        "bloom_threshold": 0.75,
-        "vignette": 0.2,
+        "ground": "none",
+        "dof": 5,
+        "bloom": 0.2,
+        "bloom_threshold": 0.7,
+        "vignette": 0.25,
         "grain": 0.03,
         "glint": 1.0,
-        "motion_blur": 0.5
+        "motion_blur": 0.5,
+        "focus": 6.4
       },
       "camera": {
         "pitch": [7, 4],
@@ -107,7 +112,7 @@
         {
           "model": "iphone",
           "color": "black",
-          "screen": "CAPTURE_PHONE",
+          "screen": "CAPTURE_A",
           "position": [-0.38, 0, 0.3],
           "rotation": [0, 18, -3],
           "float": 0.4
@@ -123,12 +128,12 @@
       ],
       "overlays": [
         {
-          "text": "your tickets.",
-          "y": 0.11,
           "size": 96,
           "weight": 640,
           "tracking": -0.025,
           "color": "#f5f5f7",
+          "y": 0.1,
+          "text": "your tickets.",
           "anim": "words",
           "start": 0.3
         }
@@ -138,6 +143,11 @@
       "beats": 5,
       "ease": "cine",
       "transition": "zoom",
+      "background": {
+        "kind": "rings",
+        "colors": ["#0b0a08", "#e6e8f0", "#9fb4ff", "#1c1e26"],
+        "glow_pos": [0.5, 0.45]
+      },
       "camera": {
         "pitch": [10, 4],
         "distance": [4.6, 4.0],
@@ -150,19 +160,18 @@
         {
           "model": "iphone",
           "color": "silver",
-          "screen": "CAPTURE_FULLPAGE",
-          "rotation": [0, -6, 2],
-          "scroll": [0.0, 0.24]
+          "screen": "CAPTURE_B",
+          "rotation": [0, -6, 2]
         }
       ],
       "overlays": [
         {
-          "text": "Paid to your bank.",
-          "y": 0.11,
           "size": 96,
           "weight": 640,
           "tracking": -0.025,
           "color": "#f5f5f7",
+          "y": 0.1,
+          "text": "Paid to your bank.",
           "anim": "lines",
           "start": 0.3
         }
@@ -172,6 +181,16 @@
       "beats": 6,
       "ease": "cine",
       "transition": "dissolve",
+      "background": {
+        "kind": "aurora",
+        "colors": ["#0b0a08", "#4f5fd6", "#14183a", "#e6e8f0"],
+        "glow_pos": [0.5, 0.5],
+        "image": "LOGO_PNG",
+        "image_fit": "contain",
+        "image_pos": [0.5, 0.4],
+        "image_size": 0.92,
+        "image_opacity": 0.16
+      },
       "camera": {
         "pitch": [3, 2],
         "distance": [5.7, 5.2],
@@ -183,27 +202,27 @@
         {
           "model": "iphone",
           "color": "black",
-          "screen": "LOGO_SCREEN"
+          "screen": "CAPTURE_PHONE"
         }
       ],
       "overlays": [
         {
-          "text": "yourapp.com",
-          "y": 0.86,
-          "size": 112,
-          "weight": 700,
-          "tracking": -0.03,
+          "size": 64,
+          "weight": 600,
+          "tracking": -0.025,
           "color": "#f5f5f7",
+          "y": 0.86,
+          "text": "The promise in one line",
           "anim": "blur",
           "start": 0.5
         },
         {
-          "text": "One line about the app",
-          "y": 0.915,
-          "size": 44,
+          "size": 40,
           "weight": 500,
-          "tracking": -0.01,
+          "tracking": -0.025,
           "color": "#86868b",
+          "y": 0.905,
+          "text": "yourapp.com",
           "anim": "blur",
           "start": 0.9
         }

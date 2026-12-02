@@ -55,6 +55,9 @@ struct Globals {
     fx: V4,
     trans: V4,
     sweep: V4,
+    bg_c: V4,
+    bg_d: V4,
+    bg_e: V4,
     devs: [DevU; 4],
 }
 
@@ -77,7 +80,7 @@ fn look(name: &str) -> Look {
         "spotlight" => Look { key: "#ffffff", key_i: 2.6, dir: [-0.3, 1.0, 0.6], dist: 6.5, cone: [24.0, 9.0], soft: 9.0, rims: [("#ffffff", 0.5), ("#ffffff", 0.7)], wash: ("#ffffff", 0.0), fill: ("#2c2c34", 0.03), haze: 0.22 },
         "neon" => Look { key: "#f3eaff", key_i: 0.8, dir: [0.25, 0.9, 0.8], dist: 7.0, cone: [36.0, 20.0], soft: 6.0, rims: [("#ff3d8b", 3.6), ("#3d6bff", 3.2)], wash: ("#8b3dff", 1.4), fill: ("#1a1024", 0.1), haze: 0.12 },
         "sunset" => Look { key: "#ffab66", key_i: 1.6, dir: [-0.85, 0.42, 0.35], dist: 9.0, cone: [50.0, 30.0], soft: 4.0, rims: [("#ffd2a8", 0.6), ("#8fb0ff", 0.9)], wash: ("#ff8a50", 0.6), fill: ("#3a4a78", 0.22), haze: 0.12 },
-        "keynote" => Look { key: "#ffffff", key_i: 1.1, dir: [0.15, 0.55, 1.0], dist: 7.0, cone: [40.0, 26.0], soft: 7.0, rims: [("#ffffff", 1.7), ("#ffffff", 2.0)], wash: ("#ffffff", 0.0), fill: ("#1c1c20", 0.05), haze: 0.0 },
+        "keynote" => Look { key: "#ffffff", key_i: 1.1, dir: [0.6, 0.75, 0.7], dist: 7.0, cone: [40.0, 26.0], soft: 7.0, rims: [("#ffffff", 1.7), ("#ffffff", 2.0)], wash: ("#ffffff", 0.0), fill: ("#1c1c20", 0.05), haze: 0.0 },
         "daylight" => Look { key: "#ffffff", key_i: 1.0, dir: [-0.35, 1.0, 0.55], dist: 9.0, cone: [72.0, 45.0], soft: 3.0, rims: [("#ffffff", 0.5), ("#ffffff", 0.7)], wash: ("#ffffff", 0.12), fill: ("#e6eaf0", 0.34), haze: 0.0 },
         _ => Look { key: "#fff6ee", key_i: 1.0, dir: [-0.5, 0.8, 0.6], dist: 7.0, cone: [42.0, 28.0], soft: 6.0, rims: [("#ffffff", 0.6), ("#ffffff", 1.0)], wash: ("#ffffff", 0.0), fill: ("#c8ccd6", 0.18), haze: 0.0 },
     }
@@ -648,9 +651,25 @@ impl Renderer {
         g.res = [rw, rh, w as f32, h as f32];
         let c0 = lin(bg.colors.first().map(String::as_str).unwrap_or("#111111"), 1.0);
         let c1 = lin(bg.colors.get(1).or(bg.colors.first()).map(String::as_str).unwrap_or("#000000"), 1.0);
-        let kind = if bg_img.is_some() { 2.0 } else if bg.kind == "radial" { 1.0 } else { 0.0 };
+        let opt = |i: usize| bg.colors.get(i).map(|c| lin(c, 1.0)).unwrap_or([0.0; 3]);
+        let (c2, c3) = (opt(2), opt(3));
+        let kind = match bg.kind.as_str() {
+            "radial" => 1.0,
+            "aurora" => 2.0,
+            "rings" | "lens" => 3.0,
+            "beams" => 4.0,
+            _ => 0.0,
+        };
         g.bg_a = [c0[0], c0[1], c0[2], bg.angle.to_radians()];
         g.bg_b = [c1[0], c1[1], c1[2], kind];
+        g.bg_c = [c2[0], c2[1], c2[2], bg.motion];
+        g.bg_d = [c3[0], c3[1], c3[2], bg.image_opacity];
+        let fit = match (bg_img.is_some(), bg.image_fit.as_str()) {
+            (false, _) => 0.0,
+            (true, "contain") => 2.0,
+            _ => 1.0,
+        };
+        g.bg_e = [bg.image_pos[0], bg.image_pos[1], bg.image_size, fit];
         let gl = bg.glow.as_deref().map(|c| lin(c, 1.0)).unwrap_or([0.0; 3]);
         g.glow = [gl[0], gl[1], gl[2], if bg.glow.is_some() { bg.glow_strength } else { 0.0 }];
         g.glow_p = [bg.glow_pos[0], bg.glow_pos[1], bg.glow_size, 0.0];

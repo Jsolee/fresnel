@@ -308,10 +308,12 @@ impl Default for Overlay {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Background {
-    /// One or two colors (#hex).
+    /// Up to four colors (#hex): the base first, then the lights of `aurora`, `rings` or `beams`.
     pub colors: Vec<String>,
-    /// linear | radial
+    /// linear | radial | aurora (drifting color fields) | rings (a Fresnel lens, lit) | beams (stage light shafts)
     pub kind: String,
+    /// Speed of the animated kinds (1 = slow drift, 0 = still).
+    pub motion: f32,
     /// CSS-like gradient angle in degrees (180 = top to bottom).
     pub angle: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -319,8 +321,14 @@ pub struct Background {
     pub glow_pos: [f32; 2],
     pub glow_size: f32,
     pub glow_strength: f32,
+    /// Photo or graphic behind the devices (png with transparency is composited over the colors).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// cover (fills the frame) | contain (placed at `image_pos`, `image_size` of the frame width)
+    pub image_fit: String,
+    pub image_pos: [f32; 2],
+    pub image_size: f32,
+    pub image_opacity: f32,
 }
 
 impl Default for Background {
@@ -328,12 +336,17 @@ impl Default for Background {
         Self {
             colors: vec!["#16161a".into(), "#060607".into()],
             kind: "linear".into(),
+            motion: 1.0,
             angle: 180.0,
             glow: None,
             glow_pos: [0.5, 0.42],
             glow_size: 0.45,
             glow_strength: 0.25,
             image: None,
+            image_fit: "cover".into(),
+            image_pos: [0.5, 0.5],
+            image_size: 0.9,
+            image_opacity: 1.0,
         }
     }
 }

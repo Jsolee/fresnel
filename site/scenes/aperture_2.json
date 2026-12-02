@@ -44,7 +44,7 @@
         {
           "model": "iphone",
           "color": "black",
-          "screen": "/Users/jsolee/Movies/Fresnel/captures/bitllets-cat-1796161712023.png",
+          "screen": "fresnel-hero.png",
           "position": [
             -0.75,
             0,
@@ -59,7 +59,7 @@
         {
           "model": "iphone",
           "color": "silver",
-          "screen": "/Users/jsolee/Movies/Fresnel/captures/bitllets-cat-1796163500294.png",
+          "screen": "fresnel-moves.png",
           "position": [
             0.95,
             0.1,
