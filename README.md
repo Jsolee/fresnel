@@ -115,7 +115,7 @@ iPhone 17 Pro, Pixel, iPad Pro and MacBook Pro, built from signed distance field
 
 Builds `target/Fresnel.app` and copies it to `/Applications`.
 
-**Windows 10 and 11** (x64, DirectX 12). Needs ffmpeg (`winget install Gyan.FFmpeg`) and Google Chrome, or Microsoft Edge, which every Windows has. Download `Fresnel-windows-x64.zip` from the [Windows build](../../actions/workflows/windows.yml) (or a release), unzip it and run:
+**Windows 10 and 11** (x64, DirectX 12). Needs ffmpeg (`winget install Gyan.FFmpeg`) and Google Chrome, or Microsoft Edge, which every Windows has. Download `Fresnel-windows-x64.zip` from the [latest release](https://github.com/Jsolee/fresnel/releases/latest), unzip it and run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File install.ps1
