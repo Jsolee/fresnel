@@ -25,7 +25,7 @@
 
 <table>
 <tr>
-<td width="42%" valign="top"><img src="docs/film.webp" alt="Fresnel's own 16-second launch film: a phone turning as the lights come up, a whip into its camera moves, two phones under stage beams, a spiral in front of the lens and an end card"></td>
+<td width="42%" valign="top"><img src="docs/film.webp" width="360" alt="Fresnel's own 16-second launch film: a phone turning as the lights come up, a whip into its camera moves, two phones under stage beams, a spiral in front of the lens and an end card"></td>
 <td valign="top">
 
 ### One prompt, one film
