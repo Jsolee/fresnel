@@ -203,3 +203,7 @@ fresnel mcp                                          # MCP server on stdio
 <br>
 
 <p align="center"><sub>Rust · wgpu on Metal and DirectX 12 · WGSL · ffmpeg · Chrome DevTools Protocol. Everything renders locally: no uploads, no watermark.</sub></p>
+
+## License
+
+Fresnel is dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Issues and pull requests are welcome.
