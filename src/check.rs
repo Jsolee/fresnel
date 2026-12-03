@@ -98,7 +98,10 @@ pub fn fix(r: &mut Renderer, scene: &Scene) -> (Scene, Vec<String>, Vec<String>)
 mod tests {
     #[test]
     fn templates_pass_check() {
-        // needs a GPU; skipped where there is none
+        // needs a GPU: skipped in CI, where only a software renderer runs (minutes per template)
+        if std::env::var_os("CI").is_some() {
+            return eprintln!("templates_pass_check skipped in CI");
+        }
         let Ok(mut r) = crate::render::Renderer::headless() else { return eprintln!("templates_pass_check skipped: no GPU") };
         for (name, _, json) in crate::mcp::TEMPLATES {
             let s: crate::scene::Scene = serde_json::from_str(json).unwrap();

@@ -1,0 +1,12 @@
+{
+  "size": "360x640",
+  "quality": 1,
+  "background": { "kind": "rings", "colors": ["#0b0a08", "#f5d4a1", "#ff9a52", "#3a2a1c"] },
+  "effects": { "set": "void", "lighting": "keynote", "ground": "none", "tonemap": "agx" },
+  "shots": [{
+    "duration": 3,
+    "camera": { "pitch": 6, "distance": 4.6, "fov": 26, "move": "orbit" },
+    "devices": [{ "model": "iphone", "color": "black", "move": "settle" }],
+    "overlays": [{ "text": "Fresnel on Windows", "y": 0.11, "size": 84, "weight": 640 }]
+  }]
+}

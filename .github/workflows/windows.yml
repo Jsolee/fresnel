@@ -9,6 +9,7 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 45
     permissions:
       contents: write
     steps:
@@ -25,10 +26,11 @@ jobs:
       - name: Test
         run: cargo test --release
 
+      # a small frame: WARP raymarches on the CPU
       - name: Render a still
         shell: pwsh
         run: |
-          .\target\release\fresnel.exe render templates\hero_orbit.json smoke.png --time 2.5
+          .\target\release\fresnel.exe render windows\smoke.json smoke.png --time 1.5
           if (-not (Test-Path smoke.png)) { exit 1 }
 
       - name: Package
