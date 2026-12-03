@@ -278,8 +278,20 @@ h3 { font-size: clamp(24px, 2vw, 30px); font-stretch: 118%; font-weight: 400; li
 .qa h3 { font-size: clamp(20px, 1.6vw, 24px); font-stretch: 112%; text-wrap: balance; }
 
 /* install */
-.install-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px clamp(32px, 6vw, 96px); align-items: center; }
+.install-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px clamp(32px, 6vw, 96px); align-items: start; }
 .install-text { display: grid; gap: 20px; justify-items: start; }
+.install-os, .os-panel { display: grid; gap: 16px; min-width: 0; }
+.os-panel[hidden] { display: none; }
+.os-tabs { display: inline-flex; justify-self: start; gap: 4px; padding: 4px; border-radius: 10px; background: var(--ink-2); }
+.os-tabs button {
+  height: 34px; padding: 0 16px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--ash); font: 500 14px/1 var(--sans); cursor: pointer;
+  transition: background-color 220ms var(--out), color 220ms var(--out);
+}
+.os-tabs button:hover { color: var(--bone); }
+.os-tabs button[aria-selected="true"] { background: var(--ink-3); color: var(--bone); }
+.win-get { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.win-meta, .win-note { color: var(--ash); font-size: 14px; }
 .code { position: relative; min-width: 0; padding: 28px; border-radius: 10px; background: var(--ink-2); }
 .code pre { margin: 0; overflow-x: auto; font: 14px/1.85 var(--mono); }
 .code .copy { position: absolute; top: 16px; right: 16px; height: 34px; padding: 0 14px; font-size: 14px; }

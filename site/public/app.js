@@ -8,6 +8,10 @@
   const onLang = [];
   let ca = false;
 
+  // On Windows the calls to install speak to Windows.
+  const win = /win/i.test(navigator.userAgentData?.platform || navigator.platform || "");
+  if (win) $$("[data-win]").forEach((el) => { el.innerHTML = el.dataset.win; el.dataset.ca = el.dataset.caWin; });
+
   // Language: English in the markup, Catalan in data-ca.
   const texts = $$("[data-ca]");
   texts.forEach((el) => { el.dataset.en = el.innerHTML; });
@@ -309,7 +313,7 @@
 
   // Reveal on scroll, once.
   if (!reduce && "IntersectionObserver" in window) {
-    const els = $$(".section h2, .film-text > *, .film-player, .moves-head > *, .strip, .relight-copy, .set-frame, .sets-text > *, .lens-head p, .lens-frame, .capture-media, .capture-text > *, .editor-head p, .editor-shot, .specs, .qa, .code");
+    const els = $$(".section h2, .film-text > *, .film-player, .moves-head > *, .strip, .relight-copy, .set-frame, .sets-text > *, .lens-head p, .lens-frame, .capture-media, .capture-text > *, .editor-head p, .editor-shot, .specs, .qa, .install-os");
     const io = new IntersectionObserver((es) => es.forEach((e) => {
       if (!e.isIntersecting) return;
       e.target.classList.add("in");
@@ -456,11 +460,32 @@
     onLang.push(aperture);
   }
 
-  // Copy the install commands.
+  // Install: macOS or Windows, opened on the visitor's own system.
   {
-    const copy = $(".copy");
+    const tabs = $$(".os-tabs [role=tab]");
+    const show = (t) => tabs.forEach((b) => {
+      const on = b === t;
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+      $("#" + b.getAttribute("aria-controls")).hidden = !on;
+    });
+    tabs.forEach((b, i) => {
+      b.addEventListener("click", () => show(b));
+      b.addEventListener("keydown", (e) => {
+        const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+        if (!d) return;
+        const n = tabs[(i + d + tabs.length) % tabs.length];
+        show(n);
+        n.focus();
+      });
+    });
+    if (win) show(tabs[1]);
+  }
+
+  // Copy the install commands.
+  $$(".copy").forEach((copy) => {
     copy.addEventListener("click", async () => {
-      const code = $(".code code");
+      const code = $("code", copy.closest(".code"));
       try {
         await navigator.clipboard.writeText(code.textContent);
         copy.innerHTML = ca ? copy.dataset.caAlt : copy.dataset.enAlt;
@@ -469,7 +494,7 @@
         getSelection().selectAllChildren(code);
       }
     });
-  }
+  });
 
   // Footer: the wordmark is engraved stroke by stroke as it comes into view, once.
   if (!reduce && "IntersectionObserver" in window) {

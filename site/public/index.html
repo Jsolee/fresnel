@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Fresnel · 3D app mockups and product videos on your Mac</title>
-  <meta name="description" content="Turn your live app into 3D device mockups and product videos with studio light and real camera moves, rendered on your Mac and directed by Claude over MCP.">
+  <title>Fresnel · 3D app mockups and product videos on your Mac or PC</title>
+  <meta name="description" content="Turn your live app into 3D device mockups and product videos with studio light and real camera moves, rendered on your Mac or Windows PC and directed by Claude over MCP.">
   <link rel="canonical" href="https://fresnel.jsolee.workers.dev/">
   <meta name="robots" content="index, follow, max-image-preview:large, max-video-preview:-1, max-snippet:-1">
   <meta name="theme-color" content="#0b0a08">
@@ -12,7 +12,7 @@
   <meta property="og:site_name" content="Fresnel">
   <meta property="og:url" content="https://fresnel.jsolee.workers.dev/">
   <meta property="og:title" content="Fresnel · Your app, under studio light">
-  <meta property="og:description" content="3D mockups and product videos of your live app: real devices, studio light, camera moves. Rendered on your Mac, directed from a chat.">
+  <meta property="og:description" content="3D mockups and product videos of your live app: real devices, studio light, camera moves. Rendered on your Mac or PC, directed from a chat.">
   <meta property="og:image" content="https://fresnel.jsolee.workers.dev/og.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -21,7 +21,7 @@
   <meta property="og:locale:alternate" content="ca_ES">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Fresnel · Your app, under studio light">
-  <meta name="twitter:description" content="3D mockups and product videos of your live app, rendered on your Mac and directed from a chat.">
+  <meta name="twitter:description" content="3D mockups and product videos of your live app, rendered on your Mac or PC and directed from a chat.">
   <meta name="twitter:image" content="https://fresnel.jsolee.workers.dev/og.jpg">
   <link rel="icon" href="/brand/symbol-small.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -29,7 +29,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,300..500&display=swap">
   <link rel="preload" as="image" href="/media/turn/000.jpg?v=8" fetchpriority="high">
-  <link rel="stylesheet" href="/styles.css?v=37">
+  <link rel="stylesheet" href="/styles.css?v=38">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -52,13 +52,14 @@
       "description": "A Mac app that puts real screenshots and recordings of a live app into 3D devices, lights them like a product and renders stills and product videos. It ships an MCP server, so Claude can capture the app, film it in use and cut the video.",
       "applicationCategory": "MultimediaApplication",
       "applicationSubCategory": "3D mockup and product video generator",
-      "operatingSystem": "macOS on Apple Silicon",
+      "operatingSystem": "macOS on Apple Silicon, Windows 10 and 11 (x64)",
       "softwareVersion": "0.1.0",
-      "softwareRequirements": "Apple Silicon Mac, Rust, ffmpeg, Google Chrome",
+      "softwareRequirements": "ffmpeg and Google Chrome (or Microsoft Edge on Windows); Rust to build it on a Mac",
+      "downloadUrl": "https://github.com/Jsolee/fresnel/releases/latest/download/Fresnel-windows-x64.zip",
       "image": "https://fresnel.jsolee.workers.dev/og.jpg",
       "screenshot": "https://fresnel.jsolee.workers.dev/media/editor.jpg?v=1",
       "featureList": [
-        "Captures live web apps, the iOS Simulator and Mac app windows, including frame-perfect 60 fps recordings",
+        "Captures live web apps, the iOS Simulator and Mac or Windows app windows, including frame-perfect 60 fps recordings",
         "3D iPhone 17 Pro, Pixel, iPad Pro and MacBook Pro devices on real 3D sets",
         "Studio lighting setups: keynote, studio, spotlight, neon, sunset, daylight",
         "Named camera moves: push, pull, orbit, rise, drift, dolly zoom, reveal, spiral",
@@ -66,7 +67,7 @@
         "Pre-flight check for cropped devices, unreadable screens and low-contrast titles",
         "Exports PNG, H.264 MP4 and 10-bit ProRes masters in every social format",
         "MCP server so Claude can direct captures, edits and renders",
-        "Runs locally on Metal with no uploads and no watermark"
+        "Runs locally on Metal or DirectX 12 with no uploads and no watermark"
       ],
       "isPartOf": {
         "@id": "https://fresnel.jsolee.workers.dev/#website"
@@ -98,7 +99,7 @@
           "name": "Which apps can Fresnel film?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Any web app at a URL, captured in headless Chrome at phone, tablet or desktop size, with real scrolls, taps and typing. Also the booted iOS Simulator and Mac app windows."
+            "text": "Any web app at a URL, captured in headless Chrome at phone, tablet or desktop size, with real scrolls, taps and typing. Also the booted iOS Simulator and Mac or Windows app windows."
           }
         },
         {
@@ -114,7 +115,7 @@
           "name": "Is anything uploaded?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "No. Capture and rendering run on your Mac with Metal. Nothing is uploaded and there is no watermark."
+            "text": "No. Capture and rendering run on your Mac with Metal or your Windows PC with DirectX 12. Nothing is uploaded and there is no watermark."
           }
         }
       ]
@@ -157,9 +158,9 @@
         </ul>
         <div class="turn-copy">
           <h1 class="display" id="hero-title"><span class="line" data-ca="La teva app,">Your app,</span> <span class="line" data-ca="sota llum d’estudi">under studio light</span></h1>
-          <p class="lede" data-ca="Maquetes 3D i vídeos de producte de la teva app en funcionament, il·luminats com un producte i renderitzats al teu Mac. Claude els dirigeix des d’un xat.">3D mockups and product videos of your live app, lit like a product and rendered on your Mac. Claude directs them from a chat.</p>
+          <p class="lede" data-ca="Maquetes 3D i vídeos de producte de la teva app en funcionament, il·luminats com un producte i renderitzats al teu Mac o PC. Claude els dirigeix des d’un xat.">3D mockups and product videos of your live app, lit like a product and rendered on your Mac or PC. Claude directs them from a chat.</p>
           <div class="cta">
-            <a class="btn btn-primary btn-lg" href="#install" data-ca="Instal·la-la al Mac">Install for Mac</a>
+            <a class="btn btn-primary btn-lg" href="#install" data-ca="Instal·la-la al Mac" data-win="Install for Windows" data-ca-win="Instal·la-la a Windows">Install for Mac</a>
             <a class="link" href="#film" data-ca="Mira la pel·lícula">Watch the film</a>
           </div>
         </div>
@@ -290,14 +291,14 @@
       <div class="wrap specs-grid">
         <div class="specs-head">
           <h2 id="specs-title" data-ca="Fitxa tècnica">Spec sheet</h2>
-          <p data-ca="Tot corre al teu Mac. No es puja res i no hi ha marca d’aigua.">Everything runs on your Mac. Nothing is uploaded and there is no watermark.</p>
+          <p data-ca="Tot corre al teu ordinador. No es puja res i no hi ha marca d’aigua.">Everything runs on your own computer. Nothing is uploaded and there is no watermark.</p>
         </div>
         <dl class="specs">
           <div><dt data-ca="Renderitzador">Renderer</dt><dd data-ca="Ray marching de camps de distància sobre Metal">Signed-distance ray marching on Metal</dd></div>
           <div><dt data-ca="Revisió">Check</dt><dd data-ca="Abans de renderitzar: dispositius tallats, pantalles massa petites, títols sobre el mòbil, sota les barres d’Instagram o sense prou contrast. Ho arregla sol i en fa un storyboard">Before rendering: devices cut by the frame, screens too small to read, titles over a device, under Instagram’s bars or without enough contrast. It fixes them itself and draws a storyboard</dd></div>
           <div><dt data-ca="Mostres">Samples</dt><dd data-ca="8 subfotogrames per fotograma, 16 als whips i zooms: desenfocament de moviment, antialiàsing i bokeh">8 subframes a frame, 16 across whips and zooms: motion blur, antialiasing and bokeh</dd></div>
           <div><dt data-ca="Temps">Time</dt><dd data-ca="Uns 2&nbsp;minuts per a la pel·lícula de 16&nbsp;s d’aquesta pàgina a 1080&nbsp;×&nbsp;1920 i 60&nbsp;fps, i 0,3&nbsp;s per imatge, en un Apple M4">About 2&nbsp;minutes for this page’s 16&nbsp;s film at 1080&nbsp;×&nbsp;1920 and 60&nbsp;fps, and 0.3&nbsp;s for a still, on an Apple M4</dd></div>
-          <div><dt data-ca="Captura">Capture</dt><dd data-ca="Webs en directe a 60 fps exactes amb un rellotge virtual, el simulador d’iOS i finestres d’apps de Mac">Live web apps at an exact 60 fps on a virtual clock, the iOS Simulator and Mac app windows</dd></div>
+          <div><dt data-ca="Captura">Capture</dt><dd data-ca="Webs en directe a 60 fps exactes amb un rellotge virtual, el simulador d’iOS i finestres d’apps de Mac o Windows">Live web apps at an exact 60 fps on a virtual clock, the iOS Simulator and Mac or Windows app windows</dd></div>
           <div><dt data-ca="Muntatge">Edit</dt><dd data-ca="Troba el tempo i el primer temps de la música, talla en temps i hi posa so sintetitzat: whoosh, swell i cops">Finds the music’s tempo and first beat, cuts on the beat and adds synthesised sound: whooshes, swells and hits</dd></div>
           <div><dt data-ca="Moviments">Moves</dt><dd translate="no">push&nbsp;· pull&nbsp;· orbit&nbsp;· rise&nbsp;· descend&nbsp;· drift&nbsp;· dolly-zoom&nbsp;· reveal&nbsp;· spiral</dd></div>
           <div><dt data-ca="Dispositiu">Device</dt><dd translate="no">turn&nbsp;· spin&nbsp;· rise&nbsp;· drop&nbsp;· tilt&nbsp;· slide-in&nbsp;· slide-out&nbsp;· settle</dd></div>
@@ -321,7 +322,7 @@
           </div>
           <div class="qa">
             <h3 data-ca="Quines apps pot filmar?">Which apps can Fresnel film?</h3>
-            <p data-ca="Qualsevol web per URL, capturada amb Chrome sense finestra a mida de mòbil, tauleta o escriptori, amb desplaçaments, tocs i text reals. També el simulador d’iOS i les finestres d’apps de Mac.">Any web app at a URL, captured in headless Chrome at phone, tablet or desktop size, with real scrolls, taps and typing. Also the booted iOS Simulator and Mac app windows.</p>
+            <p data-ca="Qualsevol web per URL, capturada amb Chrome sense finestra a mida de mòbil, tauleta o escriptori, amb desplaçaments, tocs i text reals. També el simulador d’iOS i les finestres d’apps de Mac o Windows.">Any web app at a URL, captured in headless Chrome at phone, tablet or desktop size, with real scrolls, taps and typing. Also the booted iOS Simulator and Mac or Windows app windows.</p>
           </div>
           <div class="qa">
             <h3 data-ca="Quines mides exporta per a Instagram i l’App Store?">Which sizes does it export for Instagram and the App Store?</h3>
@@ -329,7 +330,7 @@
           </div>
           <div class="qa">
             <h3 data-ca="Es puja res a internet?">Is anything uploaded?</h3>
-            <p data-ca="No. La captura i el render corren al teu Mac amb Metal. No es puja res i no hi ha marca d’aigua.">No. Capture and rendering run on your Mac with Metal. Nothing is uploaded and there is no watermark.</p>
+            <p data-ca="No. La captura i el render corren al teu Mac amb Metal o al teu PC amb Windows i DirectX 12. No es puja res i no hi ha marca d’aigua.">No. Capture and rendering run on your Mac with Metal or your Windows PC with DirectX 12. Nothing is uploaded and there is no watermark.</p>
           </div>
         </div>
       </div>
@@ -339,15 +340,38 @@
       <div class="wrap install-grid">
         <div class="install-text">
           <h2 id="install-title" data-ca="Instal·la-la">Install</h2>
-          <p data-ca="Necessita un Mac amb Apple Silicon, Rust, ffmpeg i Google Chrome. A Windows 10 o 11 hi ha un zip amb Fresnel.exe i un install.ps1 que l’instal·la i et dona l’ordre per a Claude; fa servir DirectX 12 i Chrome o Edge. Per a Claude Desktop, afegeix la mateixa ordre a mcpServers.">Needs an Apple Silicon Mac, Rust, ffmpeg and Google Chrome. On Windows 10 or 11 there is a zip with Fresnel.exe and an install.ps1 that installs it and prints the command for Claude; it runs on DirectX 12 with Chrome or Edge. For Claude Desktop, add the same command under mcpServers.</p>
+          <p data-ca="Fresnel funciona en Macs amb Apple Silicon (Metal) i en Windows 10 o 11 (DirectX 12). Necessita ffmpeg i Google Chrome; a Windows també serveix Microsoft Edge. Per a Claude Desktop, afegeix la mateixa ordre a mcpServers.">Fresnel runs on Apple Silicon Macs with Metal and on Windows 10 or 11 with DirectX 12. It needs ffmpeg and Google Chrome; on Windows, Microsoft Edge works too. For Claude Desktop, add the same command under mcpServers.</p>
           <a class="link" href="https://github.com/Jsolee/fresnel" data-ca="Codi a GitHub">Source on GitHub</a>
         </div>
-        <div class="code">
-          <pre aria-label="Install commands"><code>git clone https://github.com/Jsolee/fresnel
+        <div class="install-os">
+          <div class="os-tabs" role="tablist" aria-label="Platform">
+            <button type="button" role="tab" id="tab-mac" aria-controls="os-mac" aria-selected="true">macOS</button>
+            <button type="button" role="tab" id="tab-win" aria-controls="os-win" aria-selected="false" tabindex="-1">Windows</button>
+          </div>
+          <div class="os-panel" id="os-mac" role="tabpanel" aria-labelledby="tab-mac">
+            <div class="code">
+              <pre aria-label="macOS install commands"><code>git clone https://github.com/Jsolee/fresnel
 cd fresnel &amp;&amp; ./bundle.sh --install
 claude mcp add --scope user fresnel -- \
   /Applications/Fresnel.app/Contents/MacOS/fresnel mcp</code></pre>
-          <button class="btn btn-ghost copy" type="button" data-ca="Copia" data-ca-alt="Copiat" data-en-alt="Copied">Copy</button>
+              <button class="btn btn-ghost copy" type="button" data-ca="Copia" data-ca-alt="Copiat" data-en-alt="Copied">Copy</button>
+            </div>
+          </div>
+          <div class="os-panel" id="os-win" role="tabpanel" aria-labelledby="tab-win" hidden>
+            <div class="win-get">
+              <a class="btn btn-primary" href="https://github.com/Jsolee/fresnel/releases/latest/download/Fresnel-windows-x64.zip" data-ca="Baixa-la per a Windows">Download for Windows</a>
+              <span class="win-meta" data-ca="Zip · x64 · Windows 10 o 11">Zip · x64 · Windows 10 or 11</span>
+            </div>
+            <div class="code">
+              <pre aria-label="Windows install commands, in PowerShell"><code># in PowerShell, inside the unzipped folder
+powershell -ExecutionPolicy Bypass -File install.ps1
+winget install Gyan.FFmpeg
+claude mcp add --scope user fresnel -- `
+  "$env:LOCALAPPDATA\Programs\Fresnel\Fresnel.exe" mcp</code></pre>
+              <button class="btn btn-ghost copy" type="button" data-ca="Copia" data-ca-alt="Copiat" data-en-alt="Copied">Copy</button>
+            </div>
+            <p class="win-note" data-ca="install.ps1 instal·la Fresnel per al teu usuari, l’afegeix al menú Inici i et mostra l’ordre per connectar-la a Claude.">install.ps1 installs Fresnel for your user, adds it to the Start menu and prints the command that connects it to Claude.</p>
+          </div>
         </div>
       </div>
     </section>
@@ -381,6 +405,6 @@ claude mcp add --scope user fresnel -- \
     </div>
   </footer>
 
-  <script src="/app.js?v=38" defer></script>
+  <script src="/app.js?v=39" defer></script>
 </body>
 </html>

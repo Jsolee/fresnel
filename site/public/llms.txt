@@ -1,6 +1,6 @@
 # Fresnel
 
-> Fresnel is a Mac app that puts real screenshots and recordings of a live app into 3D devices, lights them like a product and renders stills and product videos for Instagram, the App Store or a launch. It ships an MCP server, so Claude can capture the app, film it in use and cut the video. Everything renders locally on Apple Silicon with Metal: nothing is uploaded and there is no watermark.
+> Fresnel is a Mac and Windows app that puts real screenshots and recordings of a live app into 3D devices, lights them like a product and renders stills and product videos for Instagram, the App Store or a launch. It ships an MCP server, so Claude can capture the app, film it in use and cut the video. Everything renders locally, with Metal on Apple Silicon Macs or DirectX 12 on Windows: nothing is uploaded and there is no watermark.
 
 Fresnel is for designers, developers and founders who need a launch film, an App Store preview or social posts of their app without opening a 3D or video editor.
 
@@ -25,11 +25,11 @@ claude mcp add --scope user fresnel -- /Applications/Fresnel.app/Contents/MacOS/
 
 Then ask, for example: "Make a 15-second Apple-style ad for yourapp.com: record the sign-up flow, give it strong backgrounds and end on the logo."
 
-MCP tools: guide, list_templates, brand, capture_url, record_url, capture_simulator, capture_mac_app, check, storyboard, render_image, render_video, render_status, open_in_app.
+MCP tools: guide, list_templates, brand, capture_url, record_url, capture_simulator, capture_app, check, storyboard, render_image, render_video, render_status, open_in_app.
 
 ## Requirements
 
-Apple Silicon Mac, Rust, ffmpeg and Google Chrome. Version 0.1.0.
+macOS on Apple Silicon (build with Rust: ./bundle.sh --install) or Windows 10 and 11 x64 (download https://github.com/Jsolee/fresnel/releases/latest/download/Fresnel-windows-x64.zip and run install.ps1). ffmpeg and Google Chrome, or Microsoft Edge on Windows. Version 0.1.0.
 
 ## Pages
 
