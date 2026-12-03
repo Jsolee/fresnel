@@ -7,7 +7,7 @@
 
 <p align="center">
   <b>Your app, under studio light.</b><br>
-  Product films of live apps on 3D devices, rendered on your Mac and directed from a chat with Claude.
+  Product films of live apps on 3D devices, rendered on your Mac or Windows PC and directed from a chat with Claude.
 </p>
 
 <p align="center">
@@ -107,7 +107,7 @@ iPhone 17 Pro, Pixel, iPad Pro and MacBook Pro, built from signed distance field
 
 ## Install
 
-Needs Apple Silicon, Rust, [ffmpeg](https://ffmpeg.org) (`brew install ffmpeg`) and Google Chrome.
+**macOS** (Apple Silicon, Metal). Needs Rust, [ffmpeg](https://ffmpeg.org) (`brew install ffmpeg`) and Google Chrome.
 
 ```bash
 ./bundle.sh --install
@@ -115,9 +115,17 @@ Needs Apple Silicon, Rust, [ffmpeg](https://ffmpeg.org) (`brew install ffmpeg`) 
 
 Builds `target/Fresnel.app` and copies it to `/Applications`.
 
+**Windows 10 and 11** (x64, DirectX 12). Needs ffmpeg (`winget install Gyan.FFmpeg`) and Google Chrome, or Microsoft Edge, which every Windows has. Download `Fresnel-windows-x64.zip` from the [Windows build](../../actions/workflows/windows.yml) (or a release), unzip it and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+It installs to `%LOCALAPPDATA%\Programs\Fresnel`, adds Fresnel to the Start menu and prints the line that connects it to Claude. To build it yourself: `.\bundle.ps1 -Install` (needs Rust). The exe is not signed yet, so SmartScreen asks once. Captures and renders land in `Videos\Fresnel`.
+
 ## Direct it from Claude
 
-Claude Code:
+Claude Code (on Windows, use the path `install.ps1` prints):
 
 ```bash
 claude mcp add --scope user fresnel -- /Applications/Fresnel.app/Contents/MacOS/fresnel mcp
@@ -138,8 +146,8 @@ Claude Desktop, in `~/Library/Application Support/Claude/claude_desktop_config.j
 | `brand` | Save the brand kit: name, colors, logo, font, LUT, music |
 | `capture_url` | Screenshot a live web app as phone, tablet or desktop, after optional steps |
 | `record_url` | Record real use of a web app as a frame-perfect 60 fps mp4 |
-| `capture_simulator` | Screenshot or record the booted iOS Simulator |
-| `capture_mac_app` | Screenshot or record a Mac app's window |
+| `capture_simulator` | Screenshot or record the booted iOS Simulator (macOS) |
+| `capture_app` | Screenshot or record a desktop app's window (macOS or Windows) |
 | `render_image` | Render a still and return it for review |
 | `storyboard` | The whole film on one image |
 | `check` | Review a scene before rendering; with `fix` it repairs what it can |
@@ -147,7 +155,7 @@ Claude Desktop, in `~/Library/Application Support/Claude/claude_desktop_config.j
 | `render_status` | Wait for a longer render and return its result |
 | `open_in_app` | Open the scene in the editor, which follows Claude's later edits |
 
-Captures and renders land in `~/Movies/Fresnel`.
+Captures and renders land in `~/Movies/Fresnel` (`Videos\Fresnel` on Windows).
 
 ## Deliver
 
@@ -170,7 +178,7 @@ fresnel check scene.json [--fix]                     # review; --fix repairs it 
 fresnel storyboard scene.json board.png
 fresnel capture https://yourapp.com phone '[]' --full
 fresnel record https://yourapp.com phone '[{"scroll":1200,"duration":2500}]'
-fresnel capture-app Safari 5                         # a Mac app's window, 5 s
+fresnel capture-app Safari 5                         # an app's window, 5 s
 fresnel mcp                                          # MCP server on stdio
 ```
 
@@ -186,10 +194,12 @@ fresnel mcp                                          # MCP server on stdio
 | `src/media.rs` | ffmpeg in and out, text, tempo detection, sound synthesis |
 | `src/browser.rs` | Chrome DevTools Protocol captures and virtual-clock recordings |
 | `src/mcp.rs`, `src/gui.rs` | MCP server and editor |
+| `src/os.rs` | What differs between macOS, Windows and Linux |
+| `bundle.sh`, `bundle.ps1`, `.github/workflows/windows.yml` | The Mac app, the Windows zip and its CI build |
 | `GUIDE.md`, `templates/` | What Claude reads and starts from |
 | `DESIGN.md`, `brand/` | Brand system, marks and icon |
 | `site/`, `docs/` | The landing page and these images: `site/render.sh`, then `docs/render.sh` |
 
 <br>
 
-<p align="center"><sub>Rust · wgpu · WGSL · ffmpeg · Chrome DevTools Protocol. Everything renders locally: no uploads, no watermark.</sub></p>
+<p align="center"><sub>Rust · wgpu on Metal and DirectX 12 · WGSL · ffmpeg · Chrome DevTools Protocol. Everything renders locally: no uploads, no watermark.</sub></p>

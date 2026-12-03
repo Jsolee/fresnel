@@ -283,11 +283,9 @@ const ADD: wgpu::BlendComponent = wgpu::BlendComponent { src_factor: wgpu::Blend
 impl Renderer {
     pub fn headless() -> R<Self> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            ..Default::default()
-        }))
-        .map_err(|e| format!("no GPU adapter: {e}"))?;
+        let ask = |fallback| pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions { power_preference: wgpu::PowerPreference::HighPerformance, force_fallback_adapter: fallback, ..Default::default() }));
+        // no GPU (a VM, a CI runner): fall back to the software adapter (WARP on Windows), slow but correct
+        let adapter = ask(false).or_else(|_| ask(true)).map_err(|e| format!("no GPU adapter: {e}"))?;
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             required_limits: adapter.limits(),
             ..Default::default()

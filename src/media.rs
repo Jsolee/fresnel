@@ -3,7 +3,7 @@ use ab_glyph::{Font, FontVec, PxScale, ScaleFont, VariableFont, point};
 use image::{Rgba, RgbaImage, imageops};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 
 pub type R<T> = Result<T, String>;
 
@@ -42,7 +42,7 @@ pub fn mips(img: &RgbaImage) -> Vec<RgbaImage> {
 
 // ---------------------------------------------------------------- text & overlays
 
-pub const DEFAULT_FONT: &str = "/System/Library/Fonts/SFNS.ttf";
+
 
 /// Word boxes of a text image: [x0, y0, x1, y1, line] in pixels.
 pub type Words = Vec<[f32; 5]>;
@@ -65,7 +65,7 @@ pub fn overlay_image(o: &Overlay, frame_w: f32) -> R<(RgbaImage, Words)> {
 }
 
 pub fn text_image(text: &str, o: &Overlay, px: f32, max_w: f32) -> R<(RgbaImage, Words)> {
-    let path = o.font.as_deref().map(scene::expand).unwrap_or_else(|| DEFAULT_FONT.into());
+    let path = o.font.as_deref().map(scene::expand).unwrap_or_else(crate::os::ui_font);
     let data = std::fs::read(&path).map_err(|e| format!("font {}: {e}", path.display()))?;
     let mut font = FontVec::try_from_vec_and_index(data, 0).map_err(|e| format!("font: {e}"))?;
     font.set_variation(b"wght", o.weight);
@@ -190,11 +190,11 @@ pub fn parse_cube(text: &str) -> R<(u32, Vec<f32>)> {
 // ---------------------------------------------------------------- ffmpeg video in / out
 
 fn probe(path: &Path) -> R<(u32, u32, f32)> {
-    let out = Command::new("ffprobe")
+    let out = crate::os::cmd("ffprobe")
         .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "default=nw=1"])
         .arg(path)
         .output()
-        .map_err(|e| format!("ffprobe: {e} (brew install ffmpeg)"))?;
+        .map_err(|e| format!("ffprobe: {e} (install ffmpeg: brew install ffmpeg, or winget install ffmpeg)"))?;
     let s = String::from_utf8_lossy(&out.stdout);
     let get = |k: &str| s.lines().find_map(|l| l.strip_prefix(k)).and_then(|v| v.trim().parse::<f32>().ok());
     match (get("width="), get("height=")) {
@@ -233,7 +233,7 @@ impl VideoDecoder {
         if self.duration > 0.0 {
             ss %= self.duration;
         }
-        let child = Command::new("ffmpeg")
+        let child = crate::os::cmd("ffmpeg")
             .args(["-v", "error", "-stream_loop", "-1", "-ss", &format!("{ss:.3}"), "-i"])
             .arg(&self.path)
             .args(["-vf", &format!("fps={},scale={}:{}:flags=lanczos", self.fps, self.w, self.h)])
@@ -294,7 +294,7 @@ impl Encoder {
 
     pub fn with_plan(out: &Path, w: u32, h: u32, fps: u32, audio: &AudioPlan, duration: f32, codec: &str) -> R<Self> {
         let pro = codec.starts_with("prores");
-        let mut cmd = Command::new("ffmpeg");
+        let mut cmd = crate::os::cmd("ffmpeg");
         cmd.args(["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", if pro { "rgba64le" } else { "rgba" }, "-s", &format!("{w}x{h}"), "-r", &fps.to_string(), "-i", "-"]);
         // music (from `audio_start`, faded) and sound effects, mixed into one track
         let mut chains = vec![];
@@ -369,7 +369,7 @@ pub fn beats(path: &str) -> R<(f32, f32)> {
         return Ok(v);
     }
     let sr = 22050.0f32;
-    let out = Command::new("ffmpeg")
+    let out = crate::os::cmd("ffmpeg")
         .args(["-v", "error", "-i"])
         .arg(scene::expand(path))
         .args(["-t", "90", "-ac", "1", "-ar", "22050", "-f", "f32le", "-"])
@@ -577,7 +577,7 @@ pub fn sfx_file(name: &str) -> R<PathBuf> {
 
 /// A rendered mp4 as a looping GIF (palette per frame, 25 fps) or animated WebP (30 fps), for READMEs, Dribbble and chat.
 pub fn to_loop(src: &Path, out: &Path, ext: &str) -> R<()> {
-    let mut c = Command::new("ffmpeg");
+    let mut c = crate::os::cmd("ffmpeg");
     c.args(["-v", "error", "-y", "-i"]).arg(src).args(["-an", "-loop", "0"]);
     if ext == "gif" {
         c.args(["-vf", "fps=25,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle"]);
@@ -597,6 +597,7 @@ pub fn stamp(prefix: &str, ext: &str) -> PathBuf {
 }
 
 /// Finds the largest on-screen window of a Mac app: (window id, x, y, w, h) in points.
+#[cfg(target_os = "macos")]
 const WINDOWS_SWIFT: &str = r#"
 import CoreGraphics
 import Foundation
@@ -615,18 +616,19 @@ for w in list {
 if let (id, r) = best { print(id, Int(r.minX), Int(r.minY), Int(r.width), Int(r.height)) } else { exit(1) }
 "#;
 
+#[cfg(target_os = "macos")]
 fn mac_window(app: &str) -> R<(u32, [i64; 4])> {
     let dir = scene::workdir(".bin");
     let bin = dir.join("fresnel-windows");
     if !bin.exists() {
         let src = dir.join("windows.swift");
         std::fs::write(&src, WINDOWS_SWIFT).map_err(|e| e.to_string())?;
-        let ok = Command::new("swiftc").args(["-O", "-o"]).arg(&bin).arg(&src).status().map_err(|e| format!("swiftc (Xcode command line tools): {e}"))?;
+        let ok = crate::os::cmd("swiftc").args(["-O", "-o"]).arg(&bin).arg(&src).status().map_err(|e| format!("swiftc (Xcode command line tools): {e}"))?;
         if !ok.success() {
             return Err("could not build the window finder".into());
         }
     }
-    let out = Command::new(&bin).arg(app).output().map_err(|e| e.to_string())?;
+    let out = crate::os::cmd(&bin).arg(app).output().map_err(|e| e.to_string())?;
     let v: Vec<i64> = String::from_utf8_lossy(&out.stdout).split_whitespace().filter_map(|x| x.parse().ok()).collect();
     if !out.status.success() || v.len() != 5 {
         return Err(format!("no visible window of “{app}”: open it and keep it on screen"));
@@ -634,20 +636,61 @@ fn mac_window(app: &str) -> R<(u32, [i64; 4])> {
     Ok((v[0] as u32, [v[1], v[2], v[3], v[4]]))
 }
 
-/// A still (seconds = 0) or a screen recording of a Mac app's main window, for a MacBook `screen`.
-/// Needs Screen Recording permission for the app that runs Fresnel (System Settings › Privacy & Security).
-pub fn capture_mac_app(app: &str, seconds: f32) -> R<PathBuf> {
-    let _ = Command::new("osascript").args(["-e", &format!("tell application \"{}\" to activate", app.replace('"', ""))]).status();
+/// A still (seconds = 0) or a recording of an app's main window, for a MacBook `screen`. On a Mac it
+/// needs Screen Recording permission for the app that runs Fresnel; on Windows ffmpeg grabs the window.
+pub fn capture_app(app: &str, seconds: f32) -> R<PathBuf> {
+    #[cfg(target_os = "macos")]
+    return capture_mac_app(app, seconds);
+    #[cfg(windows)]
+    return capture_win_app(app, seconds);
+    #[cfg(not(any(target_os = "macos", windows)))]
+    Err(format!("capturing {app}'s window works on macOS and Windows; use capture_url for web apps ({seconds} s)"))
+}
+
+#[cfg(windows)]
+fn capture_win_app(app: &str, seconds: f32) -> R<PathBuf> {
+    // the first visible window whose process or title matches, brought to the front
+    let q = app.replace('\'', "''");
+    let ps = format!(
+        "$w = Get-Process | Where-Object {{ $_.MainWindowTitle -and ($_.ProcessName -like '*{q}*' -or $_.MainWindowTitle -like '*{q}*') }} | Select-Object -First 1; \
+         if ($w) {{ (New-Object -ComObject WScript.Shell).AppActivate($w.Id) | Out-Null; $w.MainWindowTitle }}"
+    );
+    let out = crate::os::cmd("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &ps]).output().map_err(|e| e.to_string())?;
+    let title = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if title.is_empty() {
+        return Err(format!("no visible window of “{app}”: open it and keep it on screen"));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    let slug = app.to_lowercase().replace(' ', "-");
+    let src = format!("title={title}");
+    let mut c = crate::os::cmd("ffmpeg");
+    c.args(["-v", "error", "-y", "-f", "gdigrab", "-framerate", "60"]);
+    let out = if seconds <= 0.0 {
+        let o = stamp(&slug, "png");
+        c.args(["-i", &src, "-frames:v", "1"]).arg(&o);
+        o
+    } else {
+        let o = stamp(&slug, "mp4");
+        c.args(["-t", &format!("{}", seconds.min(60.0)), "-i", &src, "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p"]).arg(&o);
+        o
+    };
+    let ok = c.status().map_err(|e| format!("ffmpeg: {e}"))?;
+    if ok.success() && out.exists() { Ok(out) } else { Err(format!("could not capture the window “{title}”")) }
+}
+
+#[cfg(target_os = "macos")]
+fn capture_mac_app(app: &str, seconds: f32) -> R<PathBuf> {
+    let _ = crate::os::cmd("osascript").args(["-e", &format!("tell application \"{}\" to activate", app.replace('"', ""))]).status();
     std::thread::sleep(std::time::Duration::from_millis(600));
     let (id, [x, y, w, h]) = mac_window(app)?;
     let slug = app.to_lowercase().replace(' ', "-");
     if seconds <= 0.0 {
         let out = stamp(&slug, "png");
-        let ok = Command::new("screencapture").args(["-x", "-o", &format!("-l{id}")]).arg(&out).status().map_err(|e| e.to_string())?;
+        let ok = crate::os::cmd("screencapture").args(["-x", "-o", &format!("-l{id}")]).arg(&out).status().map_err(|e| e.to_string())?;
         return if ok.success() && out.exists() { Ok(out) } else { Err("screencapture failed: allow Screen Recording for the app running Fresnel".into()) };
     }
     let out = stamp(&slug, "mov");
-    let ok = Command::new("screencapture")
+    let ok = crate::os::cmd("screencapture")
         .args(["-x", "-v", "-V", &format!("{}", seconds.ceil() as u32), &format!("-R{x},{y},{w},{h}")])
         .arg(&out)
         .status()
@@ -655,17 +698,20 @@ pub fn capture_mac_app(app: &str, seconds: f32) -> R<PathBuf> {
     if ok.success() && out.exists() { Ok(out) } else { Err("screen recording failed: allow Screen Recording for the app running Fresnel".into()) }
 }
 
-/// Screenshot (seconds = 0) or screen recording of the booted iOS Simulator.
+/// Screenshot (seconds = 0) or screen recording of the booted iOS Simulator (macOS only).
 pub fn capture_simulator(seconds: f32) -> R<PathBuf> {
+    if !cfg!(target_os = "macos") {
+        return Err("the iOS Simulator only runs on macOS: capture the web app with capture_url, or a window with capture_app".into());
+    }
     if seconds <= 0.0 {
         let out = stamp("simulator", "png");
-        let ok = Command::new("xcrun").args(["simctl", "io", "booted", "screenshot"]).arg(&out).stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| e.to_string())?;
+        let ok = crate::os::cmd("xcrun").args(["simctl", "io", "booted", "screenshot"]).arg(&out).stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| e.to_string())?;
         return if ok.success() { Ok(out) } else { Err("no booted simulator".into()) };
     }
     let out = stamp("simulator", "mov");
-    let mut child = Command::new("xcrun").args(["simctl", "io", "booted", "recordVideo", "--codec=h264", "--force"]).arg(&out).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    let mut child = crate::os::cmd("xcrun").args(["simctl", "io", "booted", "recordVideo", "--codec=h264", "--force"]).arg(&out).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
     std::thread::sleep(std::time::Duration::from_secs_f32(seconds.min(60.0) + 0.5));
-    let _ = Command::new("kill").args(["-INT", &child.id().to_string()]).status();
+    let _ = crate::os::cmd("kill").args(["-INT", &child.id().to_string()]).status();
     let _ = child.wait();
     if out.exists() { Ok(out) } else { Err("recording failed (is a simulator booted?)".into()) }
 }

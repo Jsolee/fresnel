@@ -1,4 +1,4 @@
-//! Headless Chrome over the DevTools protocol (--remote-debugging-pipe): real-time page
+//! Headless Chrome (or Edge) over the DevTools protocol on a local WebSocket: real-time page
 //! loading, scripted interaction (scroll, tap, type) and screenshots / screen recordings.
 
 use crate::media::{self, Encoder, R};
@@ -6,21 +6,110 @@ use crate::scene;
 use base64::Engine;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader, Write};
-use std::os::fd::AsRawFd;
-use std::os::unix::process::CommandExt;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-const CHROME: &str = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const IPHONE_UA: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 const IPAD_UA: &str = "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 
+/// The client side of a WebSocket (RFC 6455), as much as DevTools needs: masked text frames out,
+/// whole messages in.
+struct Ws(TcpStream);
+
+fn nonce<const N: usize>() -> [u8; N] {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEED: AtomicU64 = AtomicU64::new(0);
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
+    let mut x = t ^ SEED.fetch_add(0x9E37_79B9_7F4A_7C15, Ordering::Relaxed) | 1;
+    std::array::from_fn(|_| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x as u8
+    })
+}
+
+impl Ws {
+    /// Connects to ws://host:port/path and returns the socket and a second handle to read from.
+    fn connect(url: &str) -> R<(Self, TcpStream)> {
+        let rest = url.strip_prefix("ws://").ok_or_else(|| format!("unexpected DevTools address {url}"))?;
+        let (host, path) = rest.split_once('/').ok_or_else(|| format!("unexpected DevTools address {url}"))?;
+        let mut s = TcpStream::connect(host).map_err(|e| format!("DevTools: {e}"))?;
+        let key = base64::engine::general_purpose::STANDARD.encode(nonce::<16>());
+        write!(s, "GET /{path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").map_err(|e| e.to_string())?;
+        let mut head = vec![];
+        let mut b = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") && head.len() < 16384 {
+            s.read_exact(&mut b).map_err(|e| format!("DevTools handshake: {e}"))?;
+            head.push(b[0]);
+        }
+        if !head.starts_with(b"HTTP/1.1 101") {
+            return Err(format!("DevTools refused the connection: {}", String::from_utf8_lossy(&head).lines().next().unwrap_or("")));
+        }
+        let r = s.try_clone().map_err(|e| e.to_string())?;
+        Ok((Ws(s), r))
+    }
+
+    fn send(&mut self, data: &[u8]) -> std::io::Result<()> {
+        let n = data.len();
+        let mut f = vec![0x81u8];
+        if n < 126 {
+            f.push(0x80 | n as u8);
+        } else if n < 65536 {
+            f.push(0x80 | 126);
+            f.extend((n as u16).to_be_bytes());
+        } else {
+            f.push(0x80 | 127);
+            f.extend((n as u64).to_be_bytes());
+        }
+        let mask = nonce::<4>();
+        f.extend(mask);
+        f.extend(data.iter().enumerate().map(|(i, b)| b ^ mask[i % 4]));
+        self.0.write_all(&f)
+    }
+}
+
+/// The next whole message (fragments joined, pings skipped); None once the socket closes.
+fn ws_read(r: &mut impl Read) -> Option<Vec<u8>> {
+    let mut msg = vec![];
+    loop {
+        let mut h = [0u8; 2];
+        r.read_exact(&mut h).ok()?;
+        let mut n = (h[1] & 0x7f) as u64;
+        if n == 126 {
+            let mut b = [0u8; 2];
+            r.read_exact(&mut b).ok()?;
+            n = u16::from_be_bytes(b) as u64;
+        } else if n == 127 {
+            let mut b = [0u8; 8];
+            r.read_exact(&mut b).ok()?;
+            n = u64::from_be_bytes(b);
+        }
+        let mut mask = [0u8; 4];
+        if h[1] & 0x80 != 0 {
+            r.read_exact(&mut mask).ok()?;
+        }
+        let mut p = vec![0u8; n as usize];
+        r.read_exact(&mut p).ok()?;
+        p.iter_mut().enumerate().for_each(|(i, b)| *b ^= mask[i % 4]);
+        match h[0] & 0x0f {
+            0x8 => return None,
+            0x9 | 0xA => continue,
+            _ => msg.extend(p),
+        }
+        if h[0] & 0x80 != 0 {
+            return Some(msg);
+        }
+    }
+}
+
 struct Cdp {
     child: Child,
-    tx: std::io::PipeWriter,
+    tx: Ws,
     rx: Receiver<Value>,
     id: u64,
     session: Option<String>,
@@ -29,45 +118,45 @@ struct Cdp {
 
 impl Cdp {
     fn launch(dpr: u32) -> R<Self> {
-        let (to_r, to_w) = std::io::pipe().map_err(|e| e.to_string())?;
-        let (from_r, from_w) = std::io::pipe().map_err(|e| e.to_string())?;
-        let (a, b) = (to_r.as_raw_fd(), from_w.as_raw_fd());
+        let chrome = crate::os::chrome().ok_or("Google Chrome is required (on Windows, Microsoft Edge works too)")?;
         let profile = scene::workdir(".chrome-profile");
-        let mut cmd = Command::new(CHROME);
-        cmd.args(["--headless=new", "--remote-debugging-pipe", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check", "--mute-audio"])
+        let mut child = crate::os::cmd(chrome)
+            .args(["--headless=new", "--remote-debugging-port=0", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check", "--mute-audio"])
             .arg(format!("--user-data-dir={}", profile.display()))
             .arg(format!("--force-device-scale-factor={dpr}"))
             .arg("about:blank")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        // Chrome reads commands on fd 3 and writes replies on fd 4.
-        unsafe {
-            cmd.pre_exec(move || {
-                let (a2, b2) = (libc::fcntl(a, libc::F_DUPFD, 10), libc::fcntl(b, libc::F_DUPFD, 10));
-                if a2 < 0 || b2 < 0 || libc::dup2(a2, 3) < 0 || libc::dup2(b2, 4) < 0 {
-                    return Err(std::io::Error::last_os_error());
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("could not start Chrome ({e})"))?;
+        // Chrome prints "DevTools listening on ws://…" on stderr; keep draining it afterwards
+        let err = child.stderr.take().ok_or("no stderr")?;
+        let (utx, urx) = channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(err).lines().map_while(Result::ok) {
+                if let Some(i) = line.find("ws://") {
+                    let _ = utx.send(line[i..].trim().to_string());
                 }
-                Ok(())
-            });
-        }
-        let child = cmd.spawn().map_err(|e| format!("Google Chrome is required ({e})"))?;
-        drop((to_r, from_w));
+            }
+        });
+        let Ok(url) = urx.recv_timeout(Duration::from_secs(30)) else {
+            let _ = child.kill();
+            return Err("Chrome did not open its DevTools endpoint (is another headless Chrome using the profile?)".into());
+        };
+        let (tx, rd) = Ws::connect(&url)?;
         let (stx, rx) = channel();
         std::thread::spawn(move || {
-            let mut rd = BufReader::new(from_r);
-            let mut buf = vec![];
-            while rd.read_until(0, &mut buf).map(|n| n > 0).unwrap_or(false) {
-                buf.pop();
-                if let Ok(v) = serde_json::from_slice(&buf) {
+            let mut rd = BufReader::new(rd);
+            while let Some(m) = ws_read(&mut rd) {
+                if let Ok(v) = serde_json::from_slice(&m) {
                     if stx.send(v).is_err() {
                         break;
                     }
                 }
-                buf.clear();
             }
         });
-        Ok(Self { child, tx: to_w, rx, id: 0, session: None, events: VecDeque::new() })
+        Ok(Self { child, tx, rx, id: 0, session: None, events: VecDeque::new() })
     }
 
     fn call(&mut self, method: &str, params: Value) -> R<Value> {
@@ -76,9 +165,8 @@ impl Cdp {
         if let Some(s) = &self.session {
             msg["sessionId"] = json!(s);
         }
-        let mut bytes = serde_json::to_vec(&msg).map_err(|e| e.to_string())?;
-        bytes.push(0);
-        self.tx.write_all(&bytes).map_err(|e| format!("chrome: {e}"))?;
+        let bytes = serde_json::to_vec(&msg).map_err(|e| e.to_string())?;
+        self.tx.send(&bytes).map_err(|e| format!("chrome: {e}"))?;
         let deadline = Instant::now() + Duration::from_secs(60);
         loop {
             let v = self.rx.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|_| format!("chrome timed out on {method}"))?;

@@ -4,6 +4,7 @@ mod export;
 mod gui;
 mod mcp;
 mod media;
+mod os;
 mod render;
 mod scene;
 
@@ -32,6 +33,9 @@ fn fail(e: String) -> ! {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_none_or(|a| a.ends_with(".json")) {
+        os::hide_own_console();
+    }
     match args.first().map(String::as_str) {
         Some("render") => {
             let (Some(sp), Some(out)) = (args.get(1), args.get(2)) else { usage() };
@@ -76,7 +80,7 @@ fn main() {
         Some("capture-app") => {
             let Some(app) = args.get(1) else { usage() };
             let secs = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(0.0);
-            println!("{}", media::capture_mac_app(app, secs).unwrap_or_else(|e| fail(e)).display());
+            println!("{}", media::capture_app(app, secs).unwrap_or_else(|e| fail(e)).display());
         }
         Some("storyboard") => {
             let (Some(sp), Some(out)) = (args.get(1), args.get(2)) else { usage() };

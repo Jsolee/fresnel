@@ -755,7 +755,7 @@ pub fn expand(p: &str) -> PathBuf {
     }
     let pb = PathBuf::from(p);
     if pb.is_relative() && !pb.exists() {
-        let c = home().join("Movies/Fresnel/captures").join(p);
+        let c = workdir("captures").join(p);
         if c.exists() {
             return c;
         }
@@ -764,12 +764,12 @@ pub fn expand(p: &str) -> PathBuf {
 }
 
 pub fn home() -> PathBuf {
-    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/tmp".into()))
+    crate::os::home()
 }
 
-/// ~/Movies/Fresnel, created on demand.
+/// ~/Movies/Fresnel (Videos\Fresnel on Windows), created on demand.
 pub fn workdir(sub: &str) -> PathBuf {
-    let d = home().join("Movies/Fresnel").join(sub);
+    let d = crate::os::videos().join("Fresnel").join(sub);
     let _ = std::fs::create_dir_all(&d);
     d
 }

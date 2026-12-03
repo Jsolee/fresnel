@@ -76,11 +76,8 @@ struct App {
 
 fn theme(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
-    for (name, path, family) in [
-        ("sf", "/System/Library/Fonts/SFNS.ttf".to_string(), egui::FontFamily::Proportional),
-        ("plex", format!("{}/Library/Fonts/IBMPlexMono-Regular.ttf", scene::home().display()), egui::FontFamily::Monospace),
-    ] {
-        if let Ok(data) = std::fs::read(path) {
+    for (name, path, family) in [("sf", Some(crate::os::ui_font()), egui::FontFamily::Proportional), ("plex", crate::os::mono_font(), egui::FontFamily::Monospace)] {
+        if let Some(data) = path.and_then(|p| std::fs::read(p).ok()) {
             fonts.font_data.insert(name.into(), Arc::new(egui::FontData::from_owned(data)));
             fonts.families.entry(family).or_default().insert(0, name.into());
         }
@@ -275,7 +272,7 @@ impl App {
                 let mut r = Renderer::headless()?;
                 if kind == Out::Board {
                     export::storyboard(&mut r, &scene)?.save(&out).map_err(|e| e.to_string())?;
-                    let _ = std::process::Command::new("open").arg(&out).status();
+                    crate::os::open(&out);
                 } else if kind == Out::Still {
                     export::render_png(&mut r, &scene, t, &out)?;
                 } else {
@@ -561,8 +558,8 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(RichText::new(&self.status).weak());
             if let Some(p) = self.done.clone() {
-                if ui.small_button("Reveal in Finder").clicked() {
-                    let _ = std::process::Command::new("open").arg("-R").arg(p).status();
+                if ui.small_button(if cfg!(windows) { "Show in Explorer" } else { "Reveal in Finder" }).clicked() {
+                    crate::os::reveal(&p);
                 }
             }
         });

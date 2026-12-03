@@ -33,9 +33,9 @@ fn tools() -> Value {
           "inputSchema": { "type": "object", "required": ["url"], "properties": { "url": { "type": "string" }, "device": device, "steps": steps, "wait_ms": { "type": "integer", "default": 4000 }, "full_page": { "type": "boolean", "default": false } } } },
         { "name": "record_url", "description": "Record a real interaction with a live web app as a frame-perfect 60 fps mp4 (the page runs on a virtual clock, one exact frame per screenshot): scrolls, taps with touch indicators, typing and the app's own animations come out perfectly fluid. Use the mp4 as a device `screen` to show the app in use.",
           "inputSchema": { "type": "object", "required": ["url", "steps"], "properties": { "url": { "type": "string" }, "device": device, "setup": { "type": "array", "items": { "type": "object" }, "description": "Steps run before recording starts (e.g. jump to a section)." }, "steps": steps, "wait_ms": { "type": "integer", "default": 4000 } } } },
-        { "name": "capture_simulator", "description": "Screenshot (seconds=0) or screen recording of the booted iOS Simulator, for native apps.",
+        { "name": "capture_simulator", "description": "Screenshot (seconds=0) or screen recording of the booted iOS Simulator, for native apps (macOS only).",
           "inputSchema": { "type": "object", "properties": { "seconds": { "type": "number", "default": 0 } } } },
-        { "name": "capture_mac_app", "description": "Screenshot (seconds=0) or record the main window of a Mac app that is open on screen, for a MacBook `screen`. Use it to show desktop apps. macOS asks once for Screen Recording permission.",
+        { "name": "capture_app", "description": "Screenshot (seconds=0) or record the main window of a desktop app that is open on screen (macOS or Windows), for a MacBook `screen`. Use it to show desktop apps. macOS asks once for Screen Recording permission.",
           "inputSchema": { "type": "object", "required": ["app"], "properties": { "app": { "type": "string", "description": "App name as in the Dock, e.g. \"Figma\"" }, "seconds": { "type": "number", "default": 0 } } } },
         { "name": "render_image", "description": "Render one frame of a scene to PNG and return it so you can check the look. Use it to iterate before rendering video.",
           "inputSchema": { "type": "object", "required": ["scene"], "properties": { "scene": scene_prop, "time": { "type": "number", "description": "Seconds into the scene (default: middle)" }, "output": { "type": "string" } } } },
@@ -237,9 +237,9 @@ impl Server {
                 let p = browser::record_url(url, device, &args.get("setup").cloned().unwrap_or(json!([])), &steps, wait)?;
                 Ok(vec![text(format!("{} — use it as a device `screen`.", p.display()))])
             }
-            "capture_mac_app" => {
+            "capture_app" | "capture_mac_app" => {
                 let app = args["app"].as_str().ok_or("app is required")?;
-                let p = media::capture_mac_app(app, args["seconds"].as_f64().unwrap_or(0.0) as f32)?;
+                let p = media::capture_app(app, args["seconds"].as_f64().unwrap_or(0.0) as f32)?;
                 Ok(vec![text(format!("{} — use it as a MacBook `screen`.", p.display()))])
             }
             "capture_simulator" => {
@@ -340,29 +340,22 @@ impl Server {
 /// Launch the editor on ~/Movies/Fresnel/current.json unless it is already running.
 pub fn open_app() -> Result<(), String> {
     let pidf = scene::workdir("").join(".gui.pid");
-    if let Some(pid) = std::fs::read_to_string(&pidf).ok().and_then(|s| s.trim().parse::<i32>().ok()) {
-        if unsafe { libc::kill(pid, 0) } == 0 {
-            return Ok(());
-        }
+    if std::fs::read_to_string(&pidf).ok().and_then(|s| s.trim().parse::<u32>().ok()).is_some_and(crate::os::alive) {
+        return Ok(());
     }
     let file = scene::workdir("").join("current.json");
-    for app in ["/Applications/Fresnel.app", &format!("{}/Applications/Fresnel.app", scene::home().display())] {
-        if std::path::Path::new(app).exists() {
-            std::process::Command::new("open").arg("-a").arg(app).arg("--args").arg(&file).status().map_err(|e| e.to_string())?;
-            return Ok(());
+    if cfg!(target_os = "macos") {
+        for app in ["/Applications/Fresnel.app".into(), scene::home().join("Applications/Fresnel.app")] {
+            if app.exists() {
+                std::process::Command::new("open").arg("-a").arg(&app).arg("--args").arg(&file).status().map_err(|e| e.to_string())?;
+                return Ok(());
+            }
         }
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    use std::os::unix::process::CommandExt;
     let mut cmd = std::process::Command::new(exe);
-    cmd.arg(&file).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    unsafe {
-        cmd.pre_exec(|| {
-            libc::setsid();
-            Ok(())
-        });
-    }
-    cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+    cmd.arg(&file);
+    crate::os::spawn_detached(cmd).map_err(|e| e.to_string())
 }
 
 fn send(out: &mut impl Write, v: &Value) {
